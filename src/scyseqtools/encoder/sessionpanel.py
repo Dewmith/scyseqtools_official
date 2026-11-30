@@ -14,10 +14,10 @@ class SessionPanel(tkinter.Frame):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
-    def place_panel(self, detached, visible=True):
+    def place_panel(self, detached):
         # Query Tk itself so this also restores a partially applied transition.
         floating = self.winfo_toplevel() is self
-        if detached and visible:
+        if detached:
             if not floating:
                 self.grid_forget()
                 self.master.wm_manage(self)
@@ -28,7 +28,4 @@ class SessionPanel(tkinter.Frame):
             if floating:
                 self.master.wm_forget(self)
             self.back_button.grid_remove()
-            if visible:
-                self.grid(sticky="nsew", **self.grid_position)
-            else:
-                self.grid_remove()
+            self.grid(sticky="nsew", **self.grid_position)

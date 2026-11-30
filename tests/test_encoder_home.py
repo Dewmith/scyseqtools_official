@@ -136,7 +136,7 @@ def test_back_during_playback(launch, tmp_path, monkeypatch, layout, origin, res
     player.get_time.return_value = 0
     backend = Mock(return_value=player)
     monkeypatch.setattr(playercontrol, "create_player_backend", backend)
-    has_video = origin == "Video"
+    has_video = layout == "embedded" or origin == "Video"
     tracks = {"Video", "Audio"} if has_video else {"Audio"}
     monkeypatch.setattr(encoder.U, "media_track_types", lambda filename: tracks)
     media = tmp_path / ("clip.mp4" if has_video else "clip.wav")
@@ -150,20 +150,40 @@ def test_back_during_playback(launch, tmp_path, monkeypatch, layout, origin, res
                         "data": {"Observer": {"gaze": [0]}}, "comments": ["first"]})
     data.write_text(saved)
     if resume:
-        app.retrieve_session()
-        assert app.info.read_data(str(data))
+        app.home.buttons[2].invoke()
+        choose_file = Mock(return_value=data.as_posix())
+        monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose_file)
+        app.info.data_load.invoke()
+        choose_file.assert_called_once()
         assert app.recorded_steps == {1}
+        assert app.framework.coding_comments == ["first"]
+        assert set(app.code_history.step_lines) == {1}
     else:
-        app.start_session()
+        app.home.buttons[1].invoke()
         choose_file = Mock(side_effect=[media.as_posix(), code.as_posix()])
         monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose_file)
-        app.info.ask_media()
-        app.info.ask_code()
+        app.info.media_load.invoke()
+        app.update()
+        assert app.control.winfo_viewable()
+        assert app.control.state == "paused"
+        assert app.framework is app.code_history is None
+        if has_video:
+            assert app.video_surface.winfo_viewable()
+            preview_id = app.video_surface.winfo_id()
+        else:
+            assert app.video_surface is None
+        app.info.code_load.invoke()
         assert app.state["code_loaded"]
+        if has_video:
+            assert app.video_surface.winfo_id() == preview_id
     app.update()
+    assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
+    assert (app.framework.winfo_toplevel() is app._coding_window) == (layout == "detached")
+    assert (app.code_history.winfo_toplevel() is app._history_window) == (layout == "detached")
     window = {"Information": app, "Control": app._control_window,
               "Coding framework": app._coding_window, "Video": app._video_window}[origin]
-    windows = [w for w in (app._control_window, app._coding_window, app._video_window) if w]
+    windows = [w for w in (app._control_window, app._coding_window, app._video_window,
+                           app._history_window) if w]
     surface_id = app.video_surface.winfo_id() if has_video else None
     control = app.control
     control.step_play(30)
@@ -210,6 +230,8 @@ def test_back_during_playback(launch, tmp_path, monkeypatch, layout, origin, res
 ])
 def test_session_buttons_open_the_selected_workflow(launch, layout, action, states):
     app = launch(layout)
+    app.geometry("900x650")
+    app.update()
     button = next(b for b in app.home.buttons if b.cget("text") == action)
     button.invoke()
     app.update()
@@ -218,12 +240,110 @@ def test_session_buttons_open_the_selected_workflow(launch, layout, action, stat
     assert app.info.detach_windows.get() == (layout == "detached")
     assert tuple(b.cget("state") for b in
                  (app.info.media_load, app.info.code_load, app.info.data_load)) == states
-    if layout == "embedded":
-        assert app.coding_workspace.winfo_viewable()
-    else:
-        assert app.coding_workspace is None
+    for detached in (layout == "detached", layout != "detached", layout == "detached"):
+        assert app.info.detach_windows.get() == detached
+        assert set(app.grid_slaves()) == {back_button(app), app.info}
+        assert app.control is app.video_surface is app.coding_workspace is app.code_history is None
+        assert app.winfo_width() == app.winfo_reqwidth()
+        assert app.winfo_height() == app.winfo_reqheight()
+        app.info.detach_check.invoke()
+        app.update()
     app.tk.call(app.protocol("WM_DELETE_WINDOW"))
     assert not app.tk.call("info", "commands", ".")
+
+
+def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypatch):
+    app = launch()
+    app.home.buttons[1].invoke()
+    media = tmp_path / "clip.mp4"
+    media.touch()
+    code = tmp_path / "scheme.jod"
+    broken_code = tmp_path / "broken.jod"
+    scheme = {"codes": {"gaze": ["away"]}, "sites": {"Observer": ["gaze"]}}
+    broken_code.write_text(json.dumps(scheme))  # Missing the playback period.
+    code.write_text(json.dumps(dict(scheme, period=1)))
+    choose = Mock(side_effect=["", str(media), str(media), "", str(broken_code), str(code)])
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose)
+    monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Video"})
+    player = Mock()
+    player.get_length.return_value = 60000
+    backend = Mock(side_effect=[RuntimeError("VLC failed"), player])
+    monkeypatch.setattr(playercontrol, "create_player_backend", backend)
+    errors = Mock()
+    monkeypatch.setattr(encoder.tkinter.messagebox, "showerror", errors)
+
+    for _ in range(2):
+        app.info.media_load.invoke()
+        assert app.control is app.video_surface is None
+        assert app.info.media_load.cget("state") == "normal"
+        assert not any(app.state.values())
+    errors.assert_called_once()
+
+    app.info.media_load.invoke()
+    control = app.control
+    surface = app.video_surface
+    for _ in range(2):
+        app.info.code_load.invoke()
+        assert app.control is control and app.video_surface is surface
+        assert app.framework is app.coding_workspace is app.code_history is None
+        assert not app.container["code"] and not app.info.code_file.get()
+        assert app.info.code_load.cget("state") == "normal"
+    assert errors.call_count == 2
+
+    app.info.code_load.invoke()
+    app.update()
+    assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
+    assert app.control is control and app.video_surface is surface
+    assert backend.call_count == 2
+    player.close.assert_not_called()
+
+
+@pytest.mark.parametrize("layout", ["embedded", "detached"])
+def test_retrieve_session_can_retry_after_a_failed_codebook(launch, tmp_path, monkeypatch, layout):
+    app = launch(layout)
+    app.home.buttons[2].invoke()
+    media = tmp_path / "relocated.wav"
+    media.touch()
+    code = tmp_path / "relocated.jod"
+    scheme = {"codes": {"gaze": ["away"]}, "sites": {"Observer": ["gaze"]}}
+    code.write_text(json.dumps(dict(scheme, period=1)))
+    broken = tmp_path / "broken.cdx"
+    broken.write_text(json.dumps({"media": str(media), "code": scheme}))
+    saved = tmp_path / "session.cdx"
+    saved.write_text(json.dumps({"media": str(tmp_path / "missing.wav"),
+                                 "code": {"filename": str(tmp_path / "missing.jod")},
+                                 "times": [0, 1000], "data": {"Observer": {"gaze": [0]}},
+                                 "comments": ["first"]}))
+    choose = Mock(side_effect=[str(broken), str(saved), str(code), "",
+                               str(saved), str(code), str(media)])
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose)
+    monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Audio"})
+    failed_player, player = Mock(), Mock()
+    failed_player.get_length.return_value = player.get_length.return_value = 60000
+    backend = Mock(side_effect=[failed_player, player])
+    monkeypatch.setattr(playercontrol, "create_player_backend", backend)
+    errors = Mock()
+    monkeypatch.setattr(encoder.tkinter.messagebox, "showerror", errors)
+
+    for _ in range(2):
+        app.info.data_load.invoke()
+        app.update()
+        assert set(app.grid_slaves()) == {back_button(app), app.info}
+        assert app.control is app.framework is app.code_history is None
+        assert not app.info.media_file.get() and not any(app.state.values())
+        assert app.info.data_load.cget("state") == "normal"
+    failed_player.close.assert_called_once_with()
+    errors.assert_called_once()
+
+    app.info.data_load.invoke()
+    app.update()
+    assert app.info.data_load.cget("state") == "disabled"
+    assert app.control.winfo_viewable() and app.video_surface is None
+    assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
+    assert app.framework.coding_comments == ["first"]
+    assert set(app.code_history.step_lines) == {1}
+    assert backend.call_count == 2
+    player.close.assert_not_called()
 
 
 def test_cancel_first_save_keeps_session_open(launch, tmp_path, monkeypatch):

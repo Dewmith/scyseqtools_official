@@ -268,9 +268,7 @@ class Application(tkinter.Tk):
         self._enter_workflow()
         self.encoder_layout = get_encoder_layout(self.cwd)
         self.info = InfoFrame(self, states=states)
-        self._history_window = self._session_panel("Code History", row=1, column=2, rowspan=3)
-        self.code_history = CodeHistoryPanel(self._history_window, self.goto_recorded_step)
-        self.code_history.grid(row=1, column=0, sticky="nsew")
+        self.geometry("")
         self._place_session(self.detached_layout)
 
     @property
@@ -298,26 +296,25 @@ class Application(tkinter.Tk):
             tkinter.messagebox.showwarning("Cannot remember layout", str(error), parent=self)
 
     def _place_session(self, detached):
-        if not detached and self.coding_workspace is None:
-            self.__make_coding_workspace()
         has_video = self._video_window is not None
         side_column = 1 if has_video and not detached else 0
         title = "Information" if detached else "Encoder"
         self.title(f"ScySeqTools - {title} - version: {__version__}")
         self.columnconfigure(0, weight=1)
         self.columnconfigure(1, weight=0)
-        self.columnconfigure(2, weight=int(not detached))
+        self.columnconfigure(2, weight=int(not detached and self._history_window is not None))
         self.rowconfigure(1, weight=1)
-        self.rowconfigure(3, weight=int(not detached))
+        self.rowconfigure(3, weight=int(not detached and self._coding_window is not None))
         self.info.grid(row=1, column=side_column, sticky="nsew")
-        self._history_window.place_panel(detached)
+        if self._history_window is not None:
+            self._history_window.place_panel(detached)
         if has_video:
             self._video_window.place_panel(detached)
         if self._control_window is not None:
             self._control_window.grid_position["column"] = side_column
             self._control_window.place_panel(detached)
         if self._coding_window is not None:
-            self._coding_window.place_panel(detached, visible=not detached or self.framework is not None)
+            self._coding_window.place_panel(detached)
 
     def _session_panel(self, title, **position):
         return SessionPanel(self, f"ScySeqTools - {title} - version: {__version__}", **position)
@@ -330,11 +327,9 @@ class Application(tkinter.Tk):
     def _close_workflow(self):
         if self._editor_focus_job is not None:
             self.after_cancel(self._editor_focus_job)
-        if self.control is not None and self.control.winfo_exists():
-            self.control.shutdown()
+        self.close_media_player(update_layout=False)
 
-        for widget in (self._control_window, self._coding_window, self._video_window, self._history_window,
-                       self.info, self.newcode):
+        for widget in (self._coding_window, self._history_window, self.info, self.newcode):
             if widget is not None and widget.winfo_exists():
                 widget.destroy()
 
@@ -350,14 +345,16 @@ class Application(tkinter.Tk):
         """Map the drawing surface before the backend starts playback."""
         if has_video is None:
             has_video = "Video" in U.media_track_types(fname)
-        self._control_window = self._session_panel("Control", row=2, column=0)
         try:
+            self._control_window = self._session_panel("Control", row=2, column=0)
             window_id = None
             if has_video:
                 self._video_window = self._session_panel("Video", row=1, column=0, rowspan=2)
                 self.video_surface = tkinter.Frame(self._video_window, background="black",
                                                    width=480, height=270)
                 self.video_surface.grid(row=1, column=0, sticky="nsew")
+            if not self.detached_layout:
+                self.geometry("")
             self._place_session(self.detached_layout)
             if has_video:
                 self.update_idletasks()
@@ -366,43 +363,64 @@ class Application(tkinter.Tk):
                                          window_id=window_id)
             self.control.grid(row=1, column=0, sticky="nsew")
         except Exception as error:
-            if self.control is not None:
-                self.control.shutdown()
-            self._control_window.destroy()
-            if self._video_window is not None:
-                self._video_window.destroy()
-            self.control = self._control_window = None
-            self.video_surface = self._video_window = None
-            self._place_session(self.detached_layout)
+            self.close_media_player()
             tkinter.messagebox.showerror("Cannot open media player", str(error), parent=self)
             return False
         self.state['media_loaded'] = True
         self.container['media'] = Path(fname).absolute().as_posix()
         return True
 
+    def close_media_player(self, *, update_layout=True):
+        if self.control is not None and self.control.winfo_exists():
+            self.control.shutdown()
+        for window in (self._control_window, self._video_window):
+            if window is not None and window.winfo_exists():
+                window.destroy()
+        self.control = self._control_window = None
+        self.video_surface = self._video_window = None
+        self.state['media_loaded'] = False
+        self.container['media'] = ''
+        if update_layout:
+            self._place_session(self.detached_layout)
+
     def make_coding_frame(self, fname, definition=None):
-        """
-        creates the coding frame
-        """
-        self.__make_coding_workspace()
-        self.framework = FrameworkFrame(
-            parent=self.coding_workspace,
-            filename=fname,
-            application=self,
-            definition=definition,
-        )
-        save_status_label = tkinter.Label(
-            self.coding_workspace,
-            textvariable=self.framework.save_status,
-            background=self.coding_workspace.cget("background"),
-            anchor="nw", justify="left", height=2,
-        )
-        save_status_label.grid(row=0, column=0, columnspan=2, sticky="w")
-        self.framework.grid(row=1, column=0, sticky=U.sticky_all,
-                            padx=20, pady=(4, 20))
+        """Build both coding panels before adding them to the session layout."""
+        try:
+            self.__make_coding_workspace()
+            self.framework = FrameworkFrame(
+                parent=self.coding_workspace,
+                filename=fname,
+                application=self,
+                definition=definition,
+            )
+            save_status_label = tkinter.Label(
+                self.coding_workspace,
+                textvariable=self.framework.save_status,
+                background=self.coding_workspace.cget("background"),
+                anchor="nw", justify="left", height=2,
+            )
+            save_status_label.grid(row=0, column=0, columnspan=2, sticky="w")
+            self.framework.grid(row=1, column=0, sticky=U.sticky_all,
+                                padx=20, pady=(4, 20))
+            self._history_window = self._session_panel("Code History", row=1, column=2, rowspan=3)
+            self.code_history = CodeHistoryPanel(self._history_window, self.goto_recorded_step)
+            self.code_history.set_framework(self.framework.encoding)
+            self.code_history.grid(row=1, column=0, sticky="nsew")
+            if not self.detached_layout:
+                self.geometry("")
+            self._place_session(self.detached_layout)
+        except Exception as error:
+            for window in (self._coding_window, self._history_window):
+                if window is not None:
+                    window.destroy()
+            self.framework = self.coding_workspace = self._coding_window = None
+            self.code_history = self._history_window = None
+            self.container['code'] = {}
+            self._place_session(self.detached_layout)
+            tkinter.messagebox.showerror("Cannot load code file", str(error), parent=self)
+            return False
         self.state['code_loaded'] = True
-        self.code_history.set_framework(self.framework.encoding)
-        self._place_session(self.detached_layout)
+        return True
 
     def restore_recording(self, record, recorded_steps):
         self.container.update(record)
@@ -448,9 +466,6 @@ class Application(tkinter.Tk):
         """
         Create the lower yellow area that holds coding widgets.
         """
-        if self.coding_workspace is not None and self.coding_workspace.winfo_exists():
-            return
-
         config = load_encoder_config(
             self.cwd, required_sections=("codingframework",)
         )

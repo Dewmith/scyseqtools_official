@@ -316,11 +316,11 @@ def test_record_filter_edit_and_reopen(launch, session_files, monkeypatch):
     media, code, path, player = session_files
     app = launch()
     app.start_session()
+    assert app.info._load_media(str(media))
+    assert app.make_coding_frame(code)
     history = app.code_history
     assert history.goto_button.instate(["disabled"])
     assert history.body.get("1.0", "end-1c") == ""
-    assert app.info._load_media(str(media))
-    app.make_coding_frame(code)
     frame = app.framework
     (status_label,) = app.coding_workspace.grid_slaves(row=0, column=0)
     close_guidance = "\nSafe to close or return to the main menu."

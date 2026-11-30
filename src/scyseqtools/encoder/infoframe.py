@@ -278,7 +278,11 @@ class InfoFrame(tkinter.LabelFrame):
             self.project_details.configure(state="disabled")
 
     def _load_media(self, filename):
-        tracks = U.media_track_types(filename)
+        try:
+            tracks = U.media_track_types(filename)
+        except (OSError, ValueError, RuntimeError) as error:
+            tkinter.messagebox.showerror("Cannot load media file", str(error), parent=self)
+            return False
         if not tracks.intersection({"Video", "Audio"}):
             tkinter.messagebox.showinfo("Cannot load media file", filename, parent=self)
             return False
@@ -342,7 +346,8 @@ class InfoFrame(tkinter.LabelFrame):
             return
         if not self._confirm_code_session(filename, selection):
             return
-        self.application.make_coding_frame(filename)
+        if not self.application.make_coding_frame(filename):
+            return
         self._code_source = filename
         self.prefill_rater()
         self.code_file.set(filename)
@@ -418,9 +423,11 @@ class InfoFrame(tkinter.LabelFrame):
             return False
         if not self._load_media(media):
             return False
-        self.application.state["data_loaded"] = True
-        self.application.make_coding_frame(code, definition=definition if embedded else None)
-        self.code_file.set(code or "Embedded in session")
+        if not self.application.make_coding_frame(code, definition=definition if embedded else None):
+            self.application.close_media_player()
+            self.directory_msg.config(text="Please load file")
+            self.media_file.set("")
+            return False
 
         data["code"] = self.application.container["code"]
         data["media"] = self.application.container["media"]
@@ -439,6 +446,8 @@ class InfoFrame(tkinter.LabelFrame):
             self.prefill_rater()
         self.application.remember_selection(selection)
         self._commit_path(path, saved)
+        self.code_file.set(code or "Embedded in session")
+        self.application.state["data_loaded"] = True
         return True
 
     def save_data(self, record, parent):

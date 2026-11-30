@@ -1,5 +1,7 @@
 flowchart TD
     start["Launch scyseq-encoder"] --> task{"Choose an action on the scyseqtools home screen"}
+    task -->|Use project folders| open_project["Open Project and confirm folder mappings if needed"]
+    open_project --> task
 
     task -->|Define coding scheme| code_start["Define a new code"]
     code_start --> project["Enter project name and description"]
@@ -16,12 +18,12 @@ flowchart TD
     task -->|Start new coding session| session_start["Start a new session"]
     session_start --> load_media["Load media file"]
     load_media --> load_code["Load .jod code file"]
-    load_code --> start_processing["Click Start processing and identify the coder"]
+    load_code --> start_processing["Select a registered rater or enter a name, then click Start processing"]
     start_processing --> play["Play or step through the media"]
     play --> choose_codes["Select one item for each displayed code"]
     choose_codes --> record["Click Record"]
     record --> has_file{"Session already has a .cdx file?"}
-    has_file -->|No| first_save["Choose the project folder if prompted, then a filename in Save As"]
+    has_file -->|No| first_save["Encoder prepares the rater folder and map. Confirm the numbered filename in Save As."]
     first_save --> save_data["Save the record to the selected .cdx file"]
     has_file -->|Yes| save_data
     save_data --> more{"More media to code?"}
@@ -31,6 +33,6 @@ flowchart TD
     task -->|Resume unfinished session| resume_start["Retrieve a session"]
     resume_start --> load_data["Load existing .cdx data file"]
     load_data --> restore["Encoder restores media, code file, comments, and recorded steps"]
-    restore --> resume_processing["Click Start processing with the original coder name"]
+    restore --> resume_processing["Confirm the rater and click Start processing"]
     resume_processing --> play
     task -->|Close window| exit_app["Exit the encoder"]

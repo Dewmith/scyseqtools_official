@@ -35,6 +35,8 @@ from scyseqtools.encoder.config import (
     load_encoder_config,
 )
 from scyseqtools.encoder.newcode import NewCode
+from scyseqtools.encoder.project import DESCRIPTOR, Project, Selection, check_writable, write_text
+from scyseqtools.encoder.projectdialog import ProjectDetails
 
 __version__ = '0.9'
 __author__ = 'L. Pezard'
@@ -58,16 +60,26 @@ class Application(tkinter.Tk):
         self._cwd_file = get_cwd_file_path(config)
         self._default_folder = Path(config["application"]["default_cwd"]).expanduser()
         self._last_project = None
-        if self._cwd_file.is_file():
-            saved = self._cwd_file.read_text(encoding="utf-8").rstrip("\r\n")
-            if saved and Path(saved).expanduser().is_dir():
-                self._last_project = Path(saved).expanduser()
-        self._save_project = None
+        self.project = None
+        self._recent_selections = {}
+        startup_error = None
+        try:
+            if self._cwd_file.is_file():
+                saved = self._cwd_file.read_text(encoding="utf-8").rstrip("\r\n")
+                if saved and Path(saved).expanduser().is_dir():
+                    self._last_project = Path(saved).expanduser().resolve()
+                    descriptor = self._last_project / DESCRIPTOR
+                    if descriptor.exists() or descriptor.is_symlink():
+                        self.project = Project.load(self._last_project)
+        except (OSError, ValueError, RuntimeError) as error:
+            startup_error = str(error)
         self.protocol("WM_DELETE_WINDOW", self.quit_session)
         self.home = EncoderHome(self)
         self._back_button = self._add_back_button(self, columnspan=2)
         self._back_button.grid_remove()
         self.home.show()
+        if startup_error:
+            tkinter.messagebox.showerror("Cannot restore project", startup_error, parent=self)
 
     def _reset_workflow(self):
         """Start with fresh editor, playback, and observation state."""
@@ -104,37 +116,93 @@ class Application(tkinter.Tk):
 
 # Working directory
 
-    def browse_folder(self, subfolder=None):
+    def browse_folder(self, subfolder=None, selection=Selection()):
         """Suggest an existing directory without creating project folders."""
-        root = self._save_project or self._last_project
+        if self.project and self.project.root.is_dir():
+            return self.project.browse(subfolder, selection) if subfolder else self.project.root
+        root = self._last_project
         if root is None or not root.is_dir():
             root = self._default_folder if self._default_folder.is_dir() else Path.home()
-        if subfolder and (root / subfolder).is_dir():
-            return root / subfolder
+        legacy = "data" if subfolder == "codebooks" else subfolder
+        if legacy and (root / legacy).is_dir():
+            return root / legacy
         return root
 
-    def choose_save_folder(self, parent):
-        """Choose the project once per launch and prepare its data directory."""
-        project = self._save_project
-        if project is None:
-            selected = filedialog.askdirectory(
-                parent=parent, title="Choose working directory",
-                initialdir=self.browse_folder(), mustexist=True,
-            )
-            if not selected:
-                return None
-            project = Path(selected)
+    def prepare_output_folder(self, kind, selection, parent):
+        if self.project is None:
+            return self.browse_folder(None if kind == "codebooks" else kind)
+        folder = self.project.directory(kind, selection)
         try:
-            folder = project / "data"
-            folder.mkdir(exist_ok=True)
-            if self._save_project is None:
-                self._cwd_file.write_text(str(project), encoding="utf-8")
-        except OSError as error:
-            self._save_project = None
-            tkinter.messagebox.showerror("Cannot prepare save folder", str(error), parent=parent)
-            return None
-        self._save_project = project
+            if not self.project.root.is_dir():
+                raise ValueError("The open project folder is unavailable.")
+            check_writable(folder / "output", self.project.root)
+            if folder.resolve() != folder:
+                raise ValueError("The suggested output folder points to a different location.")
+            folder.mkdir(parents=True, exist_ok=True)
+        except (OSError, ValueError, RuntimeError) as error:
+            tkinter.messagebox.showerror("Cannot prepare save folder",
+                                         f"{error}\n\nChoose another location.", parent=parent)
+            return self.browse_folder(kind, selection)
         return folder
+
+    def choose_save_folder(self, parent, selection=None):
+        if selection is None:
+            return self.browse_folder("data")
+        return self.prepare_output_folder("data", selection, parent)
+
+    def recent_selection(self):
+        if self.project:
+            return self._recent_selections.get(self.project.id, Selection())
+        return Selection()
+
+    def remember_selection(self, selection):
+        if self.project and selection:
+            self._recent_selections[self.project.id] = selection
+
+    def open_project(self, *, new=False):
+        name = filedialog.askdirectory(parent=self, initialdir=self.browse_folder(),
+                                       title="Choose project folder", mustexist=True)
+        if not name:
+            return
+        try:
+            root = Path(name).resolve()
+            descriptor = root / DESCRIPTOR
+            if descriptor.exists() or descriptor.is_symlink():
+                project = Project.load(root)
+                if new:
+                    tkinter.messagebox.showinfo("Existing project", "This folder already has a project.",
+                                                parent=self)
+            else:
+                project = ProjectDetails(self, Project.new(root)).result
+            if project is None:
+                return
+            write_text(self._cwd_file, str(root))
+        except (OSError, ValueError, RuntimeError) as error:
+            tkinter.messagebox.showerror("Cannot open project", str(error), parent=self)
+            return
+        self.project = project
+        self._last_project = root
+        self.home.update_project()
+
+    def edit_project(self, parent=None, *, media_folders=()):
+        if self.project is None:
+            return False
+        project = ProjectDetails(parent or self, self.project, media_folders=media_folders).result
+        if project is None:
+            return False
+        self.project = project
+        self.home.update_project()
+        return True
+
+    def close_project(self):
+        try:
+            self._cwd_file.unlink(missing_ok=True)
+        except OSError as error:
+            tkinter.messagebox.showerror("Cannot close project", str(error), parent=self)
+            return
+        self.project = None
+        self._last_project = None
+        self.home.update_project()
 
 # Home screen and menu commands
 #-----------------------
@@ -147,7 +215,7 @@ class Application(tkinter.Tk):
         return button
 
     def _enter_workflow(self):
-        self.cwd = self._save_project or self._last_project
+        self.cwd = self.project.root if self.project else self._last_project
         self.home.hide()
         self._back_button.grid()
 
@@ -323,8 +391,15 @@ class Application(tkinter.Tk):
             application=self,
             definition=definition,
         )
-        self.framework.grid(row=0, column=0, sticky=U.sticky_all,
-                            padx=20, pady=20)
+        save_status_label = tkinter.Label(
+            self.coding_workspace,
+            textvariable=self.framework.save_status,
+            background=self.coding_workspace.cget("background"),
+            anchor="nw", justify="left", height=2,
+        )
+        save_status_label.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.framework.grid(row=1, column=0, sticky=U.sticky_all,
+                            padx=20, pady=(4, 20))
         self.state['code_loaded'] = True
         self.code_history.set_framework(self.framework.encoding)
         self._place_session(self.detached_layout)
@@ -386,7 +461,7 @@ class Application(tkinter.Tk):
             background=coding_config["background"],
             borderwidth=coding_config.getint("borderwidth"),
             padx=20,
-            pady=20,
+            pady=4,
             relief=coding_config["relief"],
             text='Coding framework: ',
             font=('bold',),
@@ -394,7 +469,7 @@ class Application(tkinter.Tk):
         self.coding_workspace.grid(row=1, column=0, sticky="nsew")
         self.coding_workspace.grid_columnconfigure(0, weight=1)
         self.coding_workspace.grid_columnconfigure(1, weight=1)
-        self.coding_workspace.grid_rowconfigure(0, weight=1)
+        self.coding_workspace.grid_rowconfigure(1, weight=1)
 
     @property
     def context(self):

@@ -60,16 +60,17 @@ the version shown on the release page.
 
 In this example, you’ll watch a participant and record whether they move during
 each two-second interval. You can follow along with your own short recording.
-Open the Encoder and choose **Define a new code**.
-
-![Encoder home screen with Define a new code, Start a new session, and Retrieve a session.](docs/source/illustrations/encoder-home.png)
+Open the Encoder, choose **New Project…**, and select the project folder. In
+**Folder mappings**, add `Participant 1` and its `Session 1`.
+Click **Save Project**. Put your recording in
+`media/Participant 1/Session 1/`, then choose **Define a new code**.
 
 ### 2. Define the labels and who they apply to
 
 1. Under **Project**, enter `Movement study` as the **Name** and describe what you’ll observe. Check **Regular sampling** and enter `2` in **Interval** for two-second observations.
 2. Under **Coding definitions**, enter `movement` in **Code name** and `still, moving` in **List of items**. Click **Record** on that row. You’ll see `movement = still / moving` under **Recorded codes**.
 3. Under **Recording sites**, enter `Participant` in **Recording site**, select `movement` under **Available codes**, and click **Record** on that row. Check that **Recorded sites** shows `Participant = movement`.
-4. Click **Save code** and save the definition as `movement.jod`. The Encoder returns to the home screen.
+4. Select the participant and session at the top of the form. Click **Save code** and save the definition as `movement.jod` in the suggested codebook folder. The Encoder returns to the home screen.
 
 ![Completed definition showing a two-second interval, the still and moving labels, and the movement code assigned to Participant.](docs/source/illustrations/encoder-define-labels.png)
 
@@ -77,9 +78,10 @@ Open the Encoder and choose **Define a new code**.
 
 Choose **Start a new session**. In **Information**, click **Load** beside
 **Media file** and open your recording. Then click **Load** beside **Code file**
-and open `movement.jod`. Leave **Data file** empty for a new session. In the
-**Coding framework** window, click **Start processing** and enter your observer
-name when prompted (the example uses `Observer 1`).
+and open `movement.jod`. The media folder fills in the participant and session.
+Enter your name in **Rater** in the Coding framework and click **Start
+processing**. To record a new take as a registered rater, select that rater in
+**Information** to fill in the name.
 
 ![Information window with movement.mp4 and movement.jod loaded, the Data file row empty, and Detach windows checked.](docs/source/illustrations/encoder-load-session.png)
 
@@ -91,20 +93,22 @@ two seconds. When playback pauses, choose **moving** if the participant moved
 during that interval, or **still** if they stayed still. Your choice appears below
 the two labels. Click **Record** to save it.
 
-On the first save, choose your project folder, then save the session as
-`session-01.cdx` in the suggested `data` folder. For each following interval,
-click **Play/Pause**, choose a label, and click **Record**. Each observation
-updates the same `.cdx` file.
+On the first record, accept `P001_S001_R001_seq-001.cdx` in the suggested
+`data/Participant 1/Session 1/Rater 1/` folder. The session's
+`rater-map.json` shows which name goes with each rater ID and folder.
+For each following interval, click **Play/Pause**, choose
+a label, and click **Record** to update the same file. Use **Save As…** beside
+**Data file** to create a numbered copy and continue coding it.
 
 ![Encoder paused at 2.000 seconds with moving selected under Participant and the Record button beside the labels.](docs/source/illustrations/encoder-record-observation.png)
 
 ### 5. Reopen a saved session
 
 Choose **Back to main menu**, confirm, then choose **Retrieve a session**.
-Click **Load** beside **Data file** and open `session-01.cdx`. Keep the recording
-and `movement.jod` in their original locations so the Encoder can reopen them.
-Click **Start processing** and enter the same observer name. The Encoder shows
-your last recorded label. Click **Play/Pause** to observe the next interval.
+Click **Load** beside **Data file** and open `P001_S001_R001_seq-001.cdx`. If the
+recording has moved, choose its current location when prompted. Click
+**Start processing** to see your last recorded label, then click **Play/Pause**
+to observe the next interval.
 
 ![Retrieve a session with Load enabled beside Data file, ready to open the saved .cdx session.](docs/source/illustrations/encoder-retrieve-session.png)
 

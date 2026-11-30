@@ -19,7 +19,8 @@ def save_form(tmp_path, monkeypatch):
         period=Mock(get=Mock(return_value="2.5")),
         codes_container={"gaze": ["absent", "present"]},
         sites_container={"Participant": ["gaze"]},
-        application=SimpleNamespace(browse_folder=Mock(return_value=tmp_path), finish_new_code=Mock()),
+        application=SimpleNamespace(project=None, browse_folder=Mock(return_value=tmp_path),
+                                    finish_new_code=Mock()),
         destroy=Mock(),
         saved=False,
     )

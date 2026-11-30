@@ -51,9 +51,8 @@ Use `exit` to leave the environment.
 ## Run and test the apps
 
 Run `scyseq-encoder` or `scyseq-analyser` to open the corresponding app. The
-Encoder opens at its home screen. When recording a new session, the first
-**Record** prompts for a project folder if one has yet to be selected during
-this launch. See the {ref}`Encoder settings <encoder-settings>`
+Encoder opens at its home screen. **Open Project…** selects the project folder
+used by the Encoder's file dialogs. See the {ref}`Encoder settings <encoder-settings>`
 for configuration files and window layouts.
 
 Run the test suite from the repository root:

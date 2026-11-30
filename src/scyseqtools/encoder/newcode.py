@@ -5,7 +5,7 @@ Module / application to produce a .jod/.cod file which specifies
 """
 
 import re
-import os
+from pathlib import Path
 import json
 import math
 import tkinter
@@ -16,6 +16,8 @@ from functools import partial
 from datetime import datetime
 
 import scyseqtools.encoder.utils as U
+from scyseqtools.encoder.project import JOD_FILETYPES, check_writable
+from scyseqtools.encoder.projectdialog import ProjectSelectors
 import scyseqtools.encoder.htmlreport as H
 
 VERSION = '0.9'
@@ -32,6 +34,10 @@ class NewCode(tkinter.LabelFrame):
         tkinter.LabelFrame.__init__(self, parent)
         self.application = parent
         self.columnconfigure(0, weight=1)
+        if parent.project:
+            self.project_session = ProjectSelectors(self, parent.project, parent.recent_selection(),
+                                                    raters=False)
+            self.project_session.grid(sticky="ew", pady=(0, 5))
 
         # Project
         projectframe = tkinter.LabelFrame(self, text="Project")
@@ -274,10 +280,13 @@ class NewCode(tkinter.LabelFrame):
             'sites': self.sites_container,
         }
 
+        project = self.application.project
+        folder = (self.application.prepare_output_folder("codebooks", self.project_session.get(), self)
+                  if project else self.application.browse_folder())
         filename = tkinter.filedialog.asksaveasfilename(
-            parent=self, initialdir=self.application.browse_folder(),
+            parent=self, initialdir=folder,
             initialfile=project_name + ".jod",
-            defaultextension=".jod", filetypes=[("Code definition", "*.jod")],
+            defaultextension=".jod", filetypes=JOD_FILETYPES,
         )
         if not filename:
             return
@@ -285,13 +294,17 @@ class NewCode(tkinter.LabelFrame):
             filename += ".jod"
         all_specs["filename"] = filename
         html_report = H.to_html_report(all_specs)
+        path = Path(filename)
+        html_file = path.with_suffix(".html")
         try:
-            with open(filename, "w", encoding="utf-8") as datafile:
+            root = project.root if project else None
+            check_writable(path, root)
+            check_writable(html_file, root)
+            with path.open("w", encoding="utf-8") as datafile:
                 json.dump(all_specs, datafile)
-            html_file = os.path.splitext(filename)[0] + ".html"
-            with open(html_file, "w", encoding="utf-8") as htmlfile:
+            with html_file.open("w", encoding="utf-8") as htmlfile:
                 htmlfile.write(html_report)
-        except OSError as error:
+        except (OSError, ValueError, RuntimeError) as error:
             tkinter.messagebox.showerror("Cannot save code", str(error), parent=self)
             return
         self.saved = True

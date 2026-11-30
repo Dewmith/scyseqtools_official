@@ -36,16 +36,21 @@ For a graphical version of the encoder workflow, open the
 Project Setup
 ^^^^^^^^^^^^^
 
-The first time you record a new session during a launch, choose a project
-folder. The encoder creates its ``data/`` subfolder if needed
-and opens **Save As** there. You can save elsewhere. The project selection
-lasts until you close the encoder, including when you return to the home screen.
+Choose **Open Project…** on the home screen and select the main project folder.
+If the folder has no ``project-desc.json``, the Encoder offers the same setup
+form as **New Project…**. Confirm the project name and any participant and
+session folder mappings. You can add a rater folder here or let the Encoder assign one
+on the first record. The Encoder assigns each mapping an ID and remembers the
+project across launches. Use **Project Details…** to edit the mappings or
+relink a renamed folder while keeping its ID.
 
-The encoder suggests existing ``media/`` and ``data/`` subfolders for browsing.
-
-For a new project, first define a code file, then start a coding session. For an
-existing project, load an existing ``.jod`` code file or retrieve an unfinished
-``.cdx`` session.
+Place recordings under ``media/<participant>/<session>/``. The Encoder reads
+from this protected tree. Shared codebooks go in
+``codebooks/<participant>/<session>/`` and coded sequences go in
+``data/<participant>/<session>/<rater>/`` by default. Output folders are
+created when saving. If a folder is missing when browsing, the picker starts
+at the nearest existing folder. Return to the home screen to open a different
+project or choose **Close Project** to work with standalone files.
 
 Define a Code
 ^^^^^^^^^^^^^
@@ -63,9 +68,9 @@ Fill in the requested fields:
    such as ``small`` and ``large``.
 4. In *Recording sites*, enter each *Recording site*, select the relevant
    *Available codes*, then click **Record**.
-5. Click **Save code** to open **Save As**. Choose any folder and keep or edit
-   the suggested filename, which uses the project name. Cancelling keeps your
-   code definition open for editing.
+5. For a project codebook, select the participant and session at the top of the
+   form. Click **Save code** to open **Save As** in the corresponding codebook
+   folder. You can choose another folder and edit the suggested filename.
 
 The encoder saves the ``.jod`` code file and its matching ``.html`` report together,
 then returns to the home screen.
@@ -75,25 +80,35 @@ New Session
 
 On the home screen, click **Start a new session**.
 
-1. Click **Load** in the *Media file* row and select a media file, normally
-   from ``media/``.
+1. Select a **Participant** and **Session** to browse directly to their media
+   folder, or leave them blank to browse from ``media/``. Loading a recording
+   from a mapped folder fills in the participant and session.
 2. Click **Load** in the *Code file* row and select the ``.jod`` code file,
-   normally from ``data/``.
+   normally from the session folder under ``codebooks/``.
 3. Use **Play/Pause**, **Forward**, and **Back** to navigate the media.
 4. If you need fixed playback steps, enable **By period of** and enter the
    number of seconds.
-5. Click **Start processing** and enter the observer or coder name.
+5. Type your name in **Rater** in the Coding framework, or select an existing
+   rater in **Information** to fill in the name. Click **Start processing**.
 6. Select one item for each displayed code, click **Record**, and repeat the
    play, code, record cycle.
 
 To edit previous codes, click **Back** to reach the desired segment, restart the
 video if needed, correct the selected items, and click **Record**.
 
-The first **Record** prompts you to choose a project folder if needed, then
-to save a ``.cdx`` data file. Cancelling keeps your selections and comment ready
-to retry with **Record**. Once you choose a project, retry opens **Save As**.
-Later records update the same session file. To exit, close the main
-encoder window (the *Information* window in the detached layout).
+The first **Record** finds or registers the rater, creates any missing
+folders, and opens **Save As** with a name such as
+``P001_S001_R001_seq-001.cdx``. A returning rater keeps the same project-wide
+ID and folder name. A new take for the same session uses the next sequence
+number. The session's ``rater-map.json`` shows each assigned rater's name,
+ID, and folder. The Encoder may ask you to confirm the folder when it finds
+the name in older sequence files.
+
+You can choose another save folder outside protected media. Cancelling keeps
+your selections and comment ready to retry. Later records update the same
+session file. **Save As…** beside
+**Data file** creates a numbered copy of the last recorded state and makes it
+active for later records.
 
 Resume Session
 ^^^^^^^^^^^^^^
@@ -103,11 +118,13 @@ On the home screen, click **Retrieve a session**.
 1. Click **Load** in the *Data file* row.
 2. Select the desired ``.cdx`` session file wherever you saved it.
 3. Click **Start processing**.
-4. Enter the observer or coder name used for the original session.
+4. Confirm the rater name, or enter it when the file has no registered name.
 
-The encoder restores the media file, code file, comments, and recorded steps,
-then resumes from the last saved position. Each new record updates the opened
-``.cdx`` file without asking for a project folder or filename.
+The Encoder restores the media, codebook, comments, and recorded steps. If a
+required source moved, select its current location when prompted. Each new
+record updates the opened ``.cdx`` path, including after opening a renamed file.
+If the folder and stored project identity disagree, the Encoder offers to open
+the file as standalone and preserves its stored identity.
 
 .. _encoder-settings:
 
@@ -131,9 +148,8 @@ On first run, the Encoder creates a personal ``config.ini``. A separate
      - ``~/.local/state/ScySeqTools/Encoder/cwdfile.ini``
 
 The Encoder starts with its bundled defaults, then applies your personal
-settings. When you start a workflow, any settings in the last project's
-``config.ini`` take precedence. If you choose a different project folder while
-saving, its settings take effect when you start the next workflow.
+settings. When you start a workflow, settings in the open project's
+``config.ini`` take precedence.
 
 In **Start a new session** and **Retrieve a session**, use **Detach windows**
 in *Information* at any time. Check it to move Control, Coding framework, and

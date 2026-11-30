@@ -2,6 +2,21 @@ import pytest
 
 
 @pytest.fixture
+def managed_project(tmp_path):
+    from scyseqtools.encoder.project import Project
+
+    root = tmp_path / "Study"
+    root.mkdir()
+    project = Project.new(root)
+    return project.save(dict(
+        project.spec,
+        participants={"P001": {"folder": "Participant 1",
+                               "sessions": {"S001": "Session 1", "S002": "Session 2"}}},
+        raters={"R001": "Rater 1", "R002": "Rater 2"},
+    ))
+
+
+@pytest.fixture
 def launch(tmp_path, monkeypatch, capsys):
     from scyseqtools.encoder import config, encoder
 

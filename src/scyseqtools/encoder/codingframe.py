@@ -42,6 +42,7 @@ class FrameworkFrame(tkinter.Frame):
         self.panel_max = coding_config.getint("panel_max")
 
         tkinter.Frame.__init__(self, parent)
+        self._editor_traces = []
         self.configure(background=coding_bg,
                        borderwidth=border_width,
                        padx=20, pady=20,
@@ -71,40 +72,66 @@ class FrameworkFrame(tkinter.Frame):
         self.data = {}
         self.coding_comments = []
         self.elements = [self]
-        self._displayed_values = self._editor_values()
-
-    def _editor_values(self):
-        return (self.coding_frame.comment.get(), *(
-            widgets["var"].get() for panel in self.coding_frame.panels
+        self._editor_variables = (self.coding_frame.comment, *(
+            widgets["var"] for panel in self.coding_frame.panels
             for widgets in panel.coding.values()
         ))
+        self._displayed_values = self._editor_values()
+        self.save_status = tkinter.StringVar(master=self)
+        self._saved_through = None
+        for variable in self._editor_variables:
+            trace = variable.trace_add("write", self._refresh_save_status)
+            self._editor_traces.append((variable, trace))
+
+    def destroy(self):
+        for variable, trace in self._editor_traces:
+            variable.trace_remove("write", trace)
+        self._editor_traces.clear()
+        super().destroy()
+
+    def _editor_values(self):
+        return tuple(variable.get() for variable in self._editor_variables)
 
     def has_edits(self):
         return self._editor_values() != self._displayed_values
 
+    def _refresh_save_status(self, *_):
+        if self._saved_through is None:
+            return
+        message = f"Saved through {self._saved_through / 1000:.3f} s."
+        if not self.has_edits():
+            message += "\nSafe to close or return to the main menu."
+        self.save_status.set(message)
+
     def start_processing(self):
         """
         Start processing and fill the container with:
-        - observer, date, comments
+        - rater, date, comments
         - start time
         - code and media file names => INFOFRAME!!!
         - encoding specifications
         """
 
+        if not self.application.info.confirm_coding_context():
+            return
+        rater = self.spec_frame.person.get().strip()
+        if not rater:
+            rater = tkinter.simpledialog.askstring(
+                "Rater name", "Enter the rater's name.", parent=self)
+            if not rater or not rater.strip():
+                return
+            rater = rater.strip()
+        if not self.application.info.confirm_rater_name(rater):
+            return
+        self.spec_frame.person.set(rater)
         self.spec_frame.start_but.config(state='disabled')
-        # ----
-        # Get and set specifications before disabling entries
-        observer = self.spec_frame.person.get()
-        while observer == '' or observer is None :
-            name = tkinter.simpledialog.askstring('Please identify', 'Please identify yourself')
-            observer = name
-        self.spec_frame.person.set(observer)
+        self.application.info.coding_started(rater)
 
         date = datetime.now().strftime('%c')
         self.spec_frame.timestamp.set(date)
         comment = self.spec_frame.comment.get()
 
-        self.application.container['history'].append((date, observer, comment))
+        self.application.container['history'].append((date, rater, comment))
 
         self.config_specifications('disabled')
         # ----
@@ -154,6 +181,7 @@ class FrameworkFrame(tkinter.Frame):
                     local_str = '-'
                     v['var'].set(local_str)
         self._displayed_values = self._editor_values()
+        self._refresh_save_status()
 
     def record_state(self):
         """
@@ -194,6 +222,7 @@ class FrameworkFrame(tkinter.Frame):
         self.coding_comments = comments
         self.application.container.update(data=data, comments=comments)
         self.application.recorded_steps.add(step)
+        self._saved_through = self.application.step_time(max(self.application.recorded_steps))
         self.config_processing_buttons("disabled")
         self.application.context = "processing"
         self.display_codes(step)
@@ -334,10 +363,10 @@ class SpecificationFrame(tkinter.LabelFrame):
                                       width=21)
         self.date_ent.grid(column=1, row=0, sticky=tkinter.W)
 
-        # observer name
+        # Rater name
         self.person = tkinter.StringVar()
 
-        person_lab = tkinter.Label(self, text='Observer: ')
+        person_lab = tkinter.Label(self, text='Rater: ')
         person_lab.grid(row=0, column=2, sticky=tkinter.E)
         self.person_ent = tkinter.Entry(self,
                                         textvariable=self.person,

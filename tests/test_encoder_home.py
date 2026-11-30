@@ -7,6 +7,7 @@ import pytest
 
 from scyseqtools import applicationmenu
 from scyseqtools.encoder import config, encoder, playercontrol
+from scyseqtools.encoder.project import DESCRIPTOR
 
 
 pytestmark = pytest.mark.skipif(
@@ -29,19 +30,21 @@ def test_home_layout_and_keyboard_order(launch, dpi, monkeypatch):
     assert app.menu.index("end") == 0
     assert app.menu.entrycget(0, "label") == "Help"
 
-    heading, *buttons = app.home.winfo_children()
+    heading, project_row, *buttons = app.home.winfo_children()
     assert heading.cget("text") == "scyseqtools"
     assert [button.cget("text") for button in buttons] == [
         "Define a new code", "Start a new session", "Retrieve a session",
     ]
     assert len({button.winfo_width() for button in buttons}) == 1
-    for widget in (heading, *buttons):
+    for widget in (heading, project_row, *buttons):
         x = widget.winfo_rootx() - app.winfo_rootx()
         y = widget.winfo_rooty() - app.winfo_rooty()
         assert widget.winfo_viewable()
         assert 0 <= x <= app.winfo_width() - widget.winfo_width()
         assert 0 <= y <= app.winfo_height() - widget.winfo_height()
-    for current, following in zip(buttons, buttons[1:] + buttons[:1]):
+    open_project, new_project = project_row.winfo_children()[1:3]
+    order = [open_project, new_project, *buttons]
+    for current, following in zip(order, order[1:] + order[:1]):
         assert current.tk_focusNext() == following
 
     app.tk.call(app.protocol("WM_DELETE_WINDOW"))
@@ -72,7 +75,7 @@ def test_saving_code_returns_to_home(launch, tmp_path, monkeypatch):
     assert code_file.is_file()
     assert not form.winfo_exists()
     assert app.home.winfo_viewable()
-    assert app.focus_lastfor() == app.home.buttons[0]
+    assert app.focus_lastfor() == app.home.open_project
     confirm.assert_not_called()
 
 
@@ -99,7 +102,7 @@ def test_back_from_unstarted_workflows(launch, layout, monkeypatch):
         assert app.home.winfo_viewable()
         assert app.browse_folder() == directory
         assert app.title() == "scyseqtools"
-        assert app.focus_lastfor() == app.home.buttons[0]
+        assert app.focus_lastfor() == app.home.open_project
     confirm.assert_not_called()
     choose_directory.assert_not_called()
 
@@ -190,7 +193,7 @@ def test_back_during_playback(launch, tmp_path, monkeypatch, layout, origin, res
     assert job not in app.tk.call("after", "info")
     assert all(not w.winfo_exists() for w in windows)
     assert app.home.winfo_viewable()
-    assert app.focus_lastfor() == app.home.buttons[0]
+    assert app.focus_lastfor() == app.home.open_project
     assert data.read_text() == saved
     assert json.loads(code.read_text()) == scheme
     app.start_session()
@@ -225,7 +228,7 @@ def test_session_buttons_open_the_selected_workflow(launch, layout, action, stat
 
 def test_cancel_first_save_keeps_session_open(launch, tmp_path, monkeypatch):
     choose_directory = Mock(return_value="")
-    choose_filename = Mock()
+    choose_filename = Mock(return_value="")
     monkeypatch.setattr(encoder.filedialog, "askdirectory", choose_directory)
     monkeypatch.setattr(encoder.filedialog, "asksaveasfilename", choose_filename)
     app = launch()
@@ -234,14 +237,44 @@ def test_cancel_first_save_keeps_session_open(launch, tmp_path, monkeypatch):
     choose_directory.assert_not_called()
 
     assert app.info.save_data(app.container, app) is False
-    choose_directory.assert_called_once()
-    assert choose_directory.call_args.kwargs["initialdir"] == tmp_path
-    choose_filename.assert_not_called()
+    choose_directory.assert_not_called()
+    choose_filename.assert_called_once()
+    assert choose_filename.call_args.kwargs["initialdir"] == tmp_path
     app.update()
     assert app.info.winfo_viewable()
     assert app.info.session_path is None
     assert not (tmp_path / "settings" / config.CWD_FILENAME).exists()
     assert not (tmp_path / "data").exists()
+
+
+def test_open_project_restore_and_switch(launch, managed_project, tmp_path, monkeypatch):
+    folder = tmp_path / "Other study"
+    folder.mkdir()
+    choose = Mock(side_effect=[str(managed_project.root), "", str(folder)])
+    monkeypatch.setattr(encoder.filedialog, "askdirectory", choose)
+    app = launch()
+    app.home.open_project.invoke()
+    assert app.project.id == managed_project.id
+    assert str(managed_project.root) in app.home.project_status.cget("text")
+    app.quit_session()
+
+    app = launch()
+    assert app.project.id == managed_project.id
+    app.home.open_project.invoke()
+    assert app.project.id == managed_project.id
+
+    def complete_setup(parent, draft, **kwargs):
+        assert draft.root == folder
+        assert not (folder / DESCRIPTOR).exists()
+        return Mock(result=draft.save(draft.spec))
+
+    monkeypatch.setattr(encoder, "ProjectDetails", complete_setup)
+    app.home.open_project.invoke()
+    assert app.project.root == folder
+    assert (folder / DESCRIPTOR).is_file()
+    app.home.close_project.invoke()
+    assert app.project is None
+    assert launch().project is None
 
 
 def test_help_menu_on_home_screen_and_in_session(launch, monkeypatch):

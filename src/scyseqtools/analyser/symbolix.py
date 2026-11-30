@@ -1,8 +1,10 @@
 """
 Module used to serve the symbolic routines in the context of behavioral studies
 """
-# import io
+import csv
+import io
 # import json
+from pathlib import Path
 import sys
 import typing
 import itertools
@@ -101,11 +103,11 @@ def to_table(headers, rows):
     """
     Convert headers and rows to a list of lines ready to write to a file
     """
-    # rows.insert(0, headers)
-    table = [SEP.join(headers) + '\n']
-    for row in rows:
-        table.append(SEP.join([str(item) for item in row]) + '\n')
-    return table
+    buffer = io.StringIO(newline='')
+    writer = csv.writer(buffer, delimiter=SEP, lineterminator='\n')
+    writer.writerow(headers)
+    writer.writerows(rows)
+    return buffer.getvalue().splitlines(keepends=True)
 
 def symbol_label(symbol):
     """
@@ -280,11 +282,8 @@ class Symbolix():
                                names=[cod1, cod2])
             # retseq.alphabet = ['+'.join(coding.svals) for coding in retseq.alphabet]
 
-            if '.' in dat1['filename']:
-                filename = '_'.join(\
-                    (dat1['filename'].rpartition('.')[0], cod1, cod2)) + SEQ_EXT
-            else:
-                filename = '_'.join((dat1['filename'], cod1, cod2)) + SEQ_EXT
+            stem = Path(dat1['filename']).name.rsplit('.', 1)[0]
+            filename = '_'.join((stem, cod1, cod2)) + SEQ_EXT
 
             sitename = '+'.join((dat1['sitename'], dat2['sitename']))
             codename = '+'.join((dat1['codename'], dat2['codename']))
@@ -317,11 +316,8 @@ class Symbolix():
             newseq = O.transform(seq, correspondance, new_alphabet=new_alphabet)
 
             cod = '-'.join((dat['sitename'], name))
-            if '.' in dat['filename']:
-                filename = '_'.join(\
-                    (dat['filename'].rpartition('.')[0], cod)) + SEQ_EXT
-            else:
-                filename = '_'.join((dat['filename'], cod)) + SEQ_EXT
+            stem = Path(dat['filename']).name.rsplit('.', 1)[0]
+            filename = '_'.join((stem, cod)) + SEQ_EXT
 
 #            retfile = sequence_to_file(filename, dat.sitename, name, newseq)
 #            retlist.append(retfile)

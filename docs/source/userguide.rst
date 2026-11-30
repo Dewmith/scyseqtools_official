@@ -183,11 +183,15 @@ outputs, open the :ref:`analyser-workflow-flowchart` on the flowcharts page.
 Analysis Workflow
 ^^^^^^^^^^^^^^^^^
 
-1. Click **Choose data directory** and select the folder containing coded
-   ``.cdx`` files.
-2. Select one or more entries in *Available files*.
-3. Click **Load checked files**. The *Loaded files* list shows the filenames
-   and its heading shows the count. Check files in this list to remove them.
+1. Click **Choose data directory** and select the Encoder project's ``data``
+   directory or another folder containing coded ``.cdx`` files.
+2. In *Available files*, browse the expanded folder tree, typically participant,
+   session, and rater. Use the arrows to collapse or reopen folders. Click a
+   filename to preview it, and check the files you want to analyse. Collapsing
+   a folder keeps its files checked.
+3. Click **Load checked files**. The *Loaded files* list shows paths relative to
+   the chosen directory and its heading shows the count. Check files in this
+   list and click **Remove selected** to remove them.
 4. Choose an analysis tab and select the required sites, codes, sequences, and
    parameters.
 5. Click the tab's **Compute** or **Launch** button.

@@ -2,7 +2,6 @@
 Module to deal with parameters
 """
 import re
-import os
 import tkinter
 
 import scyseqtools.analyser.utils as U
@@ -57,7 +56,7 @@ class Parameter():
             retval = []
             for fichier in self.method.selected_files:
                 seq = self.gdata[fichier][s_site][s_code]
-                retval.append({'filename': os.path.basename(fichier),
+                retval.append({'filename': fichier,
                                'sitename': s_site,
                                'codename': s_code,
                                'sequence': seq})

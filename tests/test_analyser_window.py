@@ -1,13 +1,17 @@
+from contextlib import contextmanager
 import json
 import os
+import stat
 import sys
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
+from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
 
 from scyseqtools import applicationmenu
-from scyseqtools.analyser.analyser import Application, _load_codix_appstate
+from scyseqtools.analyser import analyser
+from scyseqtools.analyser.analyser import Application, _discover_cdx_files, _load_codix_appstate
 
 
 @pytest.fixture
@@ -89,30 +93,97 @@ def test_load_checks_a_framework_with_no_sites(tmp_path, framework_files):
         _load_codix_appstate(tmp_path, ("empty.cdx", "reference.cdx"))
 
 
-def test_get_directory_lists_only_cdx_files(monkeypatch, tmp_path):
-    mixed_dir = tmp_path / "mixed"
-    mixed_dir.mkdir()
-    for name in ("first.cdx", "second.CDX", "report.html", "original.jod"):
-        (mixed_dir / name).touch()
-    nested_dir = mixed_dir / "folder.cdx"
-    nested_dir.mkdir()
-    (nested_dir / "nested.cdx").touch()
+def test_get_directory_lists_cdx_files_throughout_the_tree(monkeypatch, tmp_path):
+    data_dir = tmp_path / "data"
+    recordings = [
+        "first.cdx",
+        "Participant A/Visit 1/Rater 1/baseline.cdx",
+        "Participant A/Visit 1/Rater 2/baseline.CDX",
+        "Participant A/Visit 2/Rater 1/follow-up.cdx",
+        "Participant B/Visit 1/Rater 1/baseline.cdx",
+        "second.CDX",
+    ]
+    for name in reversed(recordings + ["Participant A/report.html", "Participant B/original.jod"]):
+        path = data_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
 
     no_cdx_dir = tmp_path / "no_cdx"
-    no_cdx_dir.mkdir()
-    (no_cdx_dir / "report.html").touch()
+    (no_cdx_dir / "folder.cdx").mkdir(parents=True)
+    (no_cdx_dir / "folder.cdx" / "report.html").touch()
 
-    choose_directory = Mock(side_effect=[str(mixed_dir), str(no_cdx_dir)])
+    rater_dir = data_dir / "Participant A" / "Visit 1" / "Rater 2"
+    choose_directory = Mock(side_effect=[str(data_dir), str(rater_dir), str(no_cdx_dir)])
     monkeypatch.setattr(filedialog, "askdirectory", choose_directory)
     app = Mock(spec=["ddir", "available", "_clear_file_preview", "_clear_loaded_files"])
 
     Application.get_directory(app)
-    (visible_files,), _ = app.available.setlist.call_args
-    assert sorted(visible_files) == ["first.cdx", "second.CDX"]
+    app.available.setlist.assert_called_with(recordings)
+    assert app._available_directory == str(data_dir)
+
+    Application.get_directory(app)
+    app.available.setlist.assert_called_with(["baseline.CDX"])
 
     Application.get_directory(app)
     app.available.setlist.assert_called_with([])
-    assert app._clear_file_preview.call_count == 2
+    assert app._clear_file_preview.call_count == 3
+
+
+def test_cancelled_or_failed_directory_scan_keeps_the_current_tree(monkeypatch, tmp_path):
+    original = str(tmp_path)
+    choose_directory = Mock(side_effect=["", str(tmp_path / "missing")])
+    monkeypatch.setattr(filedialog, "askdirectory", choose_directory)
+    error = Mock()
+    monkeypatch.setattr(messagebox, "showerror", error)
+    app = Mock(spec=["ddir", "available", "_clear_file_preview", "_clear_loaded_files"])
+    app.ddir.get.return_value = original
+    app._available_directory = original
+
+    Application.get_directory(app)
+    error.assert_not_called()
+    Application.get_directory(app)
+    error.assert_called_once()
+    assert app._available_directory == original
+    app.ddir.set.assert_not_called()
+    app.available.setlist.assert_not_called()
+    app._clear_file_preview.assert_not_called()
+    app._clear_loaded_files.assert_not_called()
+
+
+def test_discovery_skips_directory_symlinks(tmp_path):
+    data_dir = tmp_path / "data"
+    outside = tmp_path / "outside"
+    data_dir.mkdir()
+    outside.mkdir()
+    (data_dir / "real.cdx").touch()
+    (outside / "other.cdx").touch()
+    try:
+        (data_dir / "external").symlink_to(outside, target_is_directory=True)
+        (data_dir / "loop").symlink_to(data_dir, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f"Directory symlinks are unavailable: {error}")
+
+    assert list(_discover_cdx_files(data_dir)) == ["real.cdx"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junctions use Windows file attributes")
+def test_discovery_prunes_windows_junction_entries(monkeypatch, tmp_path):
+    linked_directory = tmp_path / "junction"
+    linked_directory.mkdir()
+    (linked_directory / "linked.cdx").touch()
+    (tmp_path / "real.cdx").touch()
+    junction = Mock(path=str(linked_directory))
+    junction.name = linked_directory.name
+    junction.is_dir.return_value = True
+    junction.stat.return_value.st_reparse_tag = stat.IO_REPARSE_TAG_MOUNT_POINT
+
+    @contextmanager
+    def scandir(path):
+        with os.scandir(path) as entries:
+            yield [junction if entry.name == linked_directory.name else entry for entry in entries]
+
+    monkeypatch.setattr(analyser, "os", SimpleNamespace(name="nt", scandir=scandir))
+    assert list(_discover_cdx_files(tmp_path)) == ["real.cdx"]
 
 
 @pytest.mark.skipif(

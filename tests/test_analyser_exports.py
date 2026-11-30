@@ -1,3 +1,4 @@
+import csv
 import json
 from types import SimpleNamespace
 
@@ -146,6 +147,35 @@ def test_sequence_exports_write_every_file_with_source_metadata(
             assert values == [1, 0, 1, 0]
 
 
+@pytest.mark.parametrize("operation", ["join", "change_code"])
+def test_sequence_exports_from_duplicate_nested_names_use_the_save_conflict_dialog(
+    operation, tmp_path, monkeypatch
+):
+    records = sequence_records(2, "Aidant", "gaze", [0, 1, 0, 1])
+    for index, record in enumerate(records, start=1):
+        record["filename"] = f"P001/S001/Rater {index}/recording.cdx"
+
+    analyser = Symbolix()
+    if operation == "join":
+        result = analyser.join(records, records)
+        expected = "recording_Aidant-gaze_Aidant-gaze.cdx"
+    else:
+        result = analyser.change_code(records, "recoded", [1, 0], ["present", "absent"])
+        expected = "recording_Aidant-recoded.cdx"
+    assert [export.filename for export in result.files] == [expected, expected]
+
+    def conflict(parent, filenames, existing, replace, rename):
+        assert filenames == (expected,)
+        assert not existing and replace is None
+        return SimpleNamespace(result=rename("recording-rater-2"))
+
+    monkeypatch.setattr(save_dialog, "_SaveConflictDialog", conflict)
+    output_dir, _ = launch_export(result, operation, records, tmp_path, monkeypatch)
+    for index, name in enumerate((expected, "recording-rater-2.cdx")):
+        record = json.loads((output_dir / name).read_text(encoding="utf-8"))
+        assert record["media"] == f"recording-{index}.mp4"
+
+
 @pytest.mark.parametrize(
     "operation",
     [
@@ -158,6 +188,8 @@ def test_sequence_exports_write_every_file_with_source_metadata(
 )
 def test_table_exports_still_write_one_csv(operation, tmp_path, monkeypatch):
     records = sequence_records(2, "Aidant", "gaze", [0, 1, 0, 1])
+    for record in records:
+        record["filename"] = "P001/Visit; 1/Rater 1/" + record["filename"]
     parameters = {"lod": records}
     if operation in ("mutual_information", "influence_probability"):
         parameters = {
@@ -175,8 +207,10 @@ def test_table_exports_still_write_one_csv(operation, tmp_path, monkeypatch):
     exported_files = list(output_dir.iterdir())
     assert len(exported_files) == 1
     assert exported_files[0].suffix == ".csv"
-    lines = exported_files[0].read_text(encoding="utf-8").splitlines()
-    assert lines[0].startswith("Filename;")
-    assert len(lines) == 3
-    assert "recording-0.cdx" in lines[1]
-    assert "recording-1.cdx" in lines[2]
+    with exported_files[0].open(encoding="utf-8", newline="") as stream:
+        headers, *rows = csv.reader(stream, delimiter=";")
+    assert headers[0] == "Filename"
+    assert len(rows) == 2
+    for row, record in zip(rows, records):
+        assert len(row) == len(headers)
+        assert row[0].startswith(record["filename"])

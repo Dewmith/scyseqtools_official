@@ -3,7 +3,7 @@ import os
 import sys
 from threading import Event
 from time import monotonic, sleep
-from tkinter import filedialog, messagebox
+from tkinter import Button, Label, filedialog, messagebox
 from unittest.mock import Mock
 
 import pytest
@@ -254,6 +254,102 @@ def test_file_preview_is_independent_of_loading_and_removal(app, tmp_path, monke
     assert panel.status.cget("text") == PLACEHOLDER
     assert app.available.highlighted is None and panel.data is None
     assert (first.read_bytes(), first.stat().st_mtime_ns) == original
+
+
+def test_available_tree_keeps_collapsed_checks_and_distinguishes_duplicate_filenames(
+    app, tmp_path, monkeypatch
+):
+    directory = tmp_path / "data"
+    first = "P001/S001/Rater 1/recording.cdx"
+    second = "P001/S001/Rater 2/recording.cdx"
+    for filename, observer in ((first, "Observer One"), (second, "Observer Two")):
+        path = directory / filename
+        path.parent.mkdir(parents=True)
+        record = _record()
+        record["history"][0][1] = observer
+        _write(path, record)
+
+    other = directory / "P001" / "S002" / "Rater 3"
+    other.mkdir(parents=True)
+    for index in range(40):
+        (other / f"unchecked-{index:02d}.cdx").touch()
+    (other / ("long-name-" * 6 + "unchecked.cdx")).touch()
+
+    load_error = Mock()
+    monkeypatch.setattr(messagebox, "showerror", load_error)
+    _choose(monkeypatch, app, directory)
+    panel = app.file_preview
+    available = app.available
+
+    def find_arrow(parent, name):
+        for child in parent.winfo_children():
+            if isinstance(child, Label) and child.cget("text") == name:
+                return next(widget for widget in parent.winfo_children() if isinstance(widget, Button))
+            if found := find_arrow(child, name):
+                return found
+        return None
+
+    rater_arrow = find_arrow(available.frame, "Rater 2")
+    session_arrow = find_arrow(available.frame, "S001")
+    assert rater_arrow.cget("text") == session_arrow.cget("text") == "▾"
+    assert available.names[first].winfo_ismapped() and available.names[second].winfo_ismapped()
+    assert available.names[second].cget("text") == "recording.cdx"
+    assert len(available.checkboxes) == 43
+
+    canvas = available.canvas
+    assert canvas.xview()[1] < 1 and canvas.yview()[1] < 1
+    canvas.event_generate("<MouseWheel>", delta=-120)
+    assert canvas.yview()[0] > 0
+    canvas.xview_moveto(1)
+    assert canvas.xview()[0] > 0
+    canvas.xview_moveto(0)
+    canvas.yview_moveto(0)
+
+    _click(app, available, first)
+    _wait(app, lambda: panel.data is not None)
+    assert "Observer One" in panel.data.metadata
+    assert available.getcurselection() == ()
+    available.checkboxes[first].invoke()
+    available.checkboxes[second].invoke()
+
+    rater_arrow.focus_force()
+    app.update()
+    rater_arrow.event_generate("<KeyPress-Return>")
+    app.update()
+    assert rater_arrow.cget("text") == "▸"
+    assert not available.names[second].winfo_ismapped()
+    session_arrow.invoke()
+    app.update()
+    assert not available.names[first].winfo_ismapped()
+    session_arrow.invoke()
+    app.update()
+    assert available.names[first].winfo_ismapped()
+    assert not available.names[second].winfo_ismapped()
+    assert available.getcurselection() == (first, second)
+
+    app.file_but.invoke()
+    load_error.assert_not_called()
+    assert app.selected_files == [first, second]
+    assert app.selected.names[second].cget("text") == second
+    assert app.metadata[first]["history"][0][1] == "Observer One"
+    assert app.metadata[second]["history"][0][1] == "Observer Two"
+    assert app.cwd == str(tmp_path / "analyzer_files")
+
+    monkeypatch.setattr(filedialog, "askdirectory", lambda **kwargs: "")
+    app.statistics_tool.launch()
+    assert [row[0] for row in app.statistics_tool.panel.result.rows] == [first, second]
+
+    _click(app, app.selected, second)
+    _wait(app, lambda: panel.data is not None)
+    assert "Observer Two" in panel.data.metadata
+    app.selected.checkboxes[second].invoke()
+    app.remove_but.invoke()
+    assert app.selected_files == [first]
+    assert available.highlighted == second
+    assert "Observer Two" in panel.data.metadata
+    rater_arrow.invoke()
+    app.update()
+    assert available.names[second].winfo_ismapped()
 
 
 def test_incompatible_file_can_be_previewed_and_load_rejection_is_atomic(app, tmp_path, monkeypatch):

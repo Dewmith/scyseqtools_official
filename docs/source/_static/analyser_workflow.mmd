@@ -1,6 +1,6 @@
 flowchart TD
     start["Launch scyseq-analyser"] --> directory["Choose data directory"]
-    directory --> files["Select one or more compatible Codix data files"]
+    directory --> files["Browse the folder tree and check compatible Codix data files"]
     files --> load["Load checked files and review the loaded count"]
     load --> validate{"Files load successfully?"}
     validate -->|No| fix["Fix folder, file, site, or code compatibility"]

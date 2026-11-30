@@ -17,6 +17,7 @@ import sys
 import inspect
 import pathlib
 import copy
+import stat
 
 import tkinter
 import tkinter.filedialog
@@ -42,6 +43,23 @@ def _analyzer_dir_for(data_dir):
     """
     parent_dir = os.path.split(data_dir)[0]
     return os.path.join(parent_dir, ANALYZERDIR)
+
+
+def _discover_cdx_files(data_dir):
+    """Yield relative file paths in the order they appear in the directory tree."""
+    def visit(directory, folders):
+        with os.scandir(directory) as entries:
+            sorted_entries = sorted(entries, key=lambda entry: (entry.name.casefold(), entry.name))
+        for entry in sorted_entries:
+            if entry.is_dir(follow_symlinks=False):
+                if (os.name == 'nt' and entry.stat(follow_symlinks=False).st_reparse_tag
+                        == stat.IO_REPARSE_TAG_MOUNT_POINT):
+                    continue
+                yield from visit(entry.path, (*folders, entry.name))
+            elif entry.name.lower().endswith('.cdx') and entry.is_file():
+                yield '/'.join((*folders, entry.name))
+
+    return visit(data_dir, ())
 
 
 def _key_difference(expected, actual, kind):
@@ -126,12 +144,14 @@ def _append_unique(current, additions):
 
 class CheckboxFileList(tkinter.LabelFrame):
     """
-    A scrollable list of filenames with one checkbox per row.
+    A scrollable list of files, optionally grouped by their parent folders.
     """
 
-    def __init__(self, master, label_text, width=320, height=200, on_preview=None):
+    def __init__(self, master, label_text, width=320, height=200, on_preview=None,
+                 show_folders=False):
         tkinter.LabelFrame.__init__(self, master, text=label_text)
 
+        self.show_folders = show_folders
         self.items = []
         self.variables = {}
         self.names = {}
@@ -145,7 +165,6 @@ class CheckboxFileList(tkinter.LabelFrame):
         self.canvas = tkinter.Canvas(self, width=width, height=height,
                                      borderwidth=0, highlightthickness=0)
         self.frame = tkinter.Frame(self.canvas)
-        self.frame.grid_columnconfigure(0, weight=1)
         self.yscroll = tkinter.Scrollbar(self, orient=tkinter.VERTICAL,
                                          command=self.canvas.yview)
         self.xscroll = tkinter.Scrollbar(self, orient=tkinter.HORIZONTAL,
@@ -194,32 +213,72 @@ class CheckboxFileList(tkinter.LabelFrame):
         self.names = {}
         self.checkboxes = {}
 
-        for row, item in enumerate(self.items):
-            line = tkinter.Frame(self.frame)
-            line.grid(row=row, column=0, sticky='ew')
-            line.grid_columnconfigure(1, weight=1)
-            variable = tkinter.BooleanVar(master=self, value=False)
-            checkbutton = tkinter.Checkbutton(line, variable=variable, padx=1)
-            checkbutton.grid(row=0, column=0, sticky='w')
-            name = tkinter.Label(line, text=item, anchor='w', takefocus=True, cursor='hand2',
-                                 highlightthickness=1, padx=2)
-            name.grid(row=0, column=1, sticky='ew')
-            name.bind('<Button-1>', lambda event, filename=item: self._activate(event, filename))
-            name.bind('<Return>', lambda event, filename=item: self._activate(event, filename))
-            name.bind('<space>', lambda event, filename=item: self._activate(event, filename))
-            for widget in (line, name, checkbutton):
-                self._bind_wheel(widget)
-            for widget in (name, checkbutton):
-                widget.bind('<FocusIn>', lambda event, row=line: self._reveal_row(row))
-            self.variables[item] = variable
-            self.names[item] = name
-            self.checkboxes[item] = checkbutton
+        folders = {(): self.frame}
+        for item in self.items:
+            parts = tuple(item.split('/')) if self.show_folders else (item,)
+            for depth in range(1, len(parts)):
+                path = parts[:depth]
+                if path not in folders:
+                    folders[path] = self._add_folder_row(folders[path[:-1]], path[-1])
+            self._add_file_row(folders[parts[:-1]], parts[-1], item)
 
         self.highlight(self.highlighted)
         self.canvas.xview_moveto(0)
         self.canvas.yview_moveto(0)
         self.frame.update_idletasks()
         self._update_scrollregion()
+
+    def _add_folder_row(self, parent, name):
+        branch = tkinter.Frame(parent)
+        branch.pack(fill='x')
+        branch.grid_columnconfigure(0, weight=1)
+
+        header = tkinter.Frame(branch)
+        header.grid(row=0, column=0, sticky='ew')
+        children = tkinter.Frame(branch)
+        children.grid(row=1, column=0, sticky='ew', padx=(18, 0))
+        arrow = tkinter.Button(header, text='▾', width=2, relief='flat', borderwidth=0,
+                               padx=0, pady=0, takefocus=True,
+                               command=lambda: self._toggle_folder(arrow, children))
+        arrow.pack(side='left')
+        label = tkinter.Label(header, text=name, anchor='w', cursor='hand2')
+        label.pack(side='left')
+        arrow.bind('<Return>', lambda event: self._toggle_folder(arrow, children))
+        arrow.bind('<FocusIn>', lambda event: self._reveal_row(header))
+        label.bind('<Button-1>', lambda event: self._toggle_folder(arrow, children))
+        for widget in (branch, children, header, arrow, label):
+            self._bind_wheel(widget)
+        return children
+
+    def _toggle_folder(self, arrow, children):
+        arrow.focus_set()
+        if children.winfo_manager():
+            children.grid_remove()
+            arrow.configure(text='▸')
+        else:
+            children.grid()
+            arrow.configure(text='▾')
+        return 'break'
+
+    def _add_file_row(self, parent, label, filename):
+        line = tkinter.Frame(parent)
+        line.pack(fill='x')
+        line.grid_columnconfigure(1, weight=1)
+        variable = tkinter.BooleanVar(master=self, value=False)
+        checkbutton = tkinter.Checkbutton(line, variable=variable, padx=1)
+        checkbutton.grid(row=0, column=0, sticky='w')
+        name = tkinter.Label(line, text=label, anchor='w', takefocus=True, cursor='hand2',
+                             highlightthickness=1, padx=2)
+        name.grid(row=0, column=1, sticky='ew')
+        for event_name in ('<Button-1>', '<Return>', '<space>'):
+            name.bind(event_name, lambda event: self._activate(event, filename))
+        for widget in (line, name, checkbutton):
+            self._bind_wheel(widget)
+        for widget in (name, checkbutton):
+            widget.bind('<FocusIn>', lambda event: self._reveal_row(line))
+        self.variables[filename] = variable
+        self.names[filename] = name
+        self.checkboxes[filename] = checkbutton
 
     def _activate(self, event, filename):
         event.widget.focus_set()
@@ -230,7 +289,8 @@ class CheckboxFileList(tkinter.LabelFrame):
     def _reveal_row(self, row):
         top = self.canvas.canvasy(0)
         height = self.canvas.winfo_height()
-        first, last = row.winfo_y(), row.winfo_y() + row.winfo_height()
+        first = row.winfo_rooty() - self.frame.winfo_rooty()
+        last = first + row.winfo_height()
         if first < top:
             self.canvas.yview_moveto(first / self.frame.winfo_height())
         elif last > top + height:
@@ -246,7 +306,7 @@ class CheckboxFileList(tkinter.LabelFrame):
 
     def getcurselection(self):
         """
-        Return filenames with checked boxes in visible order.
+        Return checked files in list order, including those in collapsed folders.
         """
         return tuple(
             item for item in self.items
@@ -281,8 +341,10 @@ class Application(tkinter.Tk):
         self.ddir.set('')
         self.cwd = None
         self.selected_files = []
+        self._available_directory = None
         self._loaded_directory = None
         self._preview_source = None
+        self._preview_filename = None
         self._preview_path = None
 
         self.notebook = Pmw.NoteBook(self)
@@ -315,7 +377,8 @@ class Application(tkinter.Tk):
 
         self.available = CheckboxFileList(lists,
                                           label_text='Available files',
-                                          width=260, height=300, on_preview=self._preview_file)
+                                          width=260, height=300, on_preview=self._preview_file,
+                                          show_folders=True)
         self.available.grid(row=0, column=0, sticky='nsew', padx=(0, 3))
 
         self.file_but = tkinter.Button(lists, text="Load checked files",
@@ -365,18 +428,19 @@ class Application(tkinter.Tk):
             method.update_state(appstate)
 
     def _preview_file(self, source, filename):
-        directory = self._loaded_directory if source is self.selected else self.ddir.get()
+        directory = self._loaded_directory if source is self.selected else self._available_directory
         if not directory:
             self._clear_file_preview()
             return
         self._preview_source = source
+        self._preview_filename = filename
         self._preview_path = pathlib.Path(directory) / filename
         self.available.highlight(filename if source is self.available else None)
         self.selected.highlight(filename if source is self.selected else None)
         self.file_preview.show(self._preview_path)
 
     def _clear_file_preview(self):
-        self._preview_source = self._preview_path = None
+        self._preview_source = self._preview_filename = self._preview_path = None
         self.available.highlight(None)
         self.selected.highlight(None)
         self.file_preview.clear()
@@ -399,12 +463,12 @@ class Application(tkinter.Tk):
         self.available.clear_selection()
         self._update_methods(appstate)
         if self._preview_source is self.selected:
-            filename = self._preview_path.name
+            filename = self._preview_filename
             if filename in self.selected_files:
                 if pathlib.Path(data_dir) / filename != self._preview_path:
                     self._preview_file(self.selected, filename)
-            elif (filename in self.available.items and self.ddir.get()
-                  and pathlib.Path(self.ddir.get()) / filename == self._preview_path):
+            elif (filename in self.available.items and self._available_directory
+                  and pathlib.Path(self._available_directory) / filename == self._preview_path):
                 self._preview_source = self.available
                 self.available.highlight(filename)
             else:
@@ -432,7 +496,7 @@ class Application(tkinter.Tk):
 
     def get_directory(self):
         """
-        Choose a data directory and list its CDX files.
+        Choose a data directory and list CDX files throughout its tree.
         """
         initialdir = self.ddir.get() or str(pathlib.Path.home())
 
@@ -442,17 +506,14 @@ class Application(tkinter.Tk):
             return
 
         try:
-            with os.scandir(outdir) as entries:
-                filelist = [
-                    entry.name for entry in entries
-                    if entry.name.lower().endswith('.cdx') and entry.is_file()
-                ]
+            filelist = list(_discover_cdx_files(outdir))
         except OSError as exc:
             tkinter.messagebox.showerror(title='Could not list directory',
                                          message=str(exc))
             return
 
         self._clear_file_preview()
+        self._available_directory = outdir
         self.ddir.set(outdir)
         self.available.setlist(filelist)
         self._clear_loaded_files()
@@ -463,8 +524,8 @@ class Application(tkinter.Tk):
 
         Puts all the data in memory maybe this is not a good idea...
         """
-        data_dir = self.ddir.get()
-        if not data_dir:
+        data_dir = self._available_directory
+        if not data_dir or self.ddir.get() != data_dir:
             tkinter.messagebox.showwarning(title='No directory selected',
                     message='Choose a data directory before selecting files.')
             return
@@ -515,7 +576,7 @@ class Application(tkinter.Tk):
             self._clear_loaded_files()
             return
 
-        data_dir = self.ddir.get()
+        data_dir = self._loaded_directory
         try:
             appstate = _load_codix_appstate(data_dir, tuple(remaining_files))
         except Exception as exc:

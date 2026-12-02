@@ -1,11 +1,12 @@
 flowchart TD
-    start["Launch scyseq-analyser"] --> directory["Choose data directory"]
-    directory --> files["Browse the folder tree and check compatible Codix data files"]
+    start["Launch scyseq-analyser"] --> directory["Choose project directory"]
+    directory --> recordings["Open data/ if present, or use the chosen folder"]
+    recordings --> files["Browse the folder tree and check compatible Codix data files"]
     files --> load["Load checked files and review the loaded count"]
     load --> validate{"Files load successfully?"}
     validate -->|No| fix["Fix folder, file, site, or code compatibility"]
     fix --> directory
-    validate -->|Yes| workspace["Analyser creates or uses sibling analyzer_files/"]
+    validate -->|Yes| workspace["Analyser creates or uses analyzer_files/ next to the recording folder"]
     workspace --> tabs["Analysis tabs update with available sites and codes"]
     tabs --> method{"Choose analysis workflow"}
 

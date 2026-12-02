@@ -114,7 +114,7 @@ to observe the next interval.
 
 ### See your results in the Analyser
 
-In the Analyser, click **Choose data directory** and open the folder containing your `.cdx` file. Check it under **Available files** and click **Load checked files**. Open **Statistics**, choose your site and code, and click **Compute statistics**. Select a file in the results table to see its label frequencies and sample count. Choose an output folder to save the CSV and printable HTML report, or cancel to keep exploring the result in the app.
+In the Analyser, click **Choose project directory** and select your Encoder project. The Analyser lists recordings from its `data/` folder. For standalone `.cdx` files, select the folder that contains them. Check your recordings under **Available files** and click **Load checked files**. Open **Statistics**, choose your site and code, and click **Compute statistics**. Select a file in the results table to see its label frequencies and sample count. Choose an output folder to save the CSV and printable HTML report, or cancel to keep exploring the result in the app.
 
 For other analyses and Encoder settings, read the [full user guide](https://scyseq-tools.github.io/scyseqtools/userguide.html).
 If you need help, include your operating system, app version, and what happened in the [issue tracker](https://github.com/scyseq-tools/scyseqtools/issues).

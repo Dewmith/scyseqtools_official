@@ -234,12 +234,15 @@ def test_failed_svg_save_preserves_destination(monkeypatch, tmp_path):
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
 def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypatch, capsys):
+    project = tmp_path / "project"
+    project.mkdir()
+    data_dir = recordings.rename(project / "data")
     with capsys.disabled():
         app = Application()
     try:
         tool = app.visualizations_tool
         assert tool.view_button.instate(["disabled"])
-        monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **kw: str(recordings))
+        monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **kw: str(project))
         app.get_directory()
         for variable in app.available.variables.values():
             variable.set(True)
@@ -289,6 +292,7 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         viewer.export()
         assert viewer.winfo_exists()
         error.assert_not_called()
+        assert ask.call_args.kwargs["initialdir"] == str(data_dir)
         viewer.export()
         error.assert_called_once()
         assert viewer.winfo_exists()

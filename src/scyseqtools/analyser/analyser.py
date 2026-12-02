@@ -341,6 +341,7 @@ class Application(tkinter.Tk):
         self.ddir.set('')
         self.cwd = None
         self.selected_files = []
+        self._chosen_directory = None
         self._available_directory = None
         self._loaded_directory = None
         self._preview_source = None
@@ -355,12 +356,12 @@ class Application(tkinter.Tk):
         config_frame.grid_rowconfigure(2, weight=1)
         self.notebook.tab('Configuration').focus_set()
 
-        dir_lab = tkinter.Label(config_frame, text='Directory')
+        dir_lab = tkinter.Label(config_frame, text='Project directory')
         dir_ent = tkinter.Entry(config_frame, textvariable=self.ddir,
                                     state=tkinter.NORMAL,
                                     disabledbackground='white',
                                     width=50)
-        self.dir_but = tkinter.Button(config_frame, text='Choose data directory',
+        self.dir_but = tkinter.Button(config_frame, text='Choose project directory',
                                      command=self.get_directory)
         dir_lab.grid(column=0, row=1)
         dir_ent.grid(column=1, row=1, sticky='ew')
@@ -495,26 +496,27 @@ class Application(tkinter.Tk):
         self.minsize(min(width, 640), min(height, 420))
 
     def get_directory(self):
-        """
-        Choose a data directory and list CDX files throughout its tree.
-        """
+        """List the recordings under the chosen project's data folder, if present."""
         initialdir = self.ddir.get() or str(pathlib.Path.home())
 
-        outdir = tkinter.filedialog.askdirectory(parent=self,
-                                                initialdir=initialdir)
-        if not outdir:
+        chosen = tkinter.filedialog.askdirectory(parent=self, initialdir=initialdir,
+                                                 title='Choose project directory', mustexist=True)
+        if not chosen:
             return
 
         try:
-            filelist = list(_discover_cdx_files(outdir))
+            data_folder = pathlib.Path(chosen) / 'data'
+            data_dir = str(data_folder) if data_folder.is_dir() else chosen
+            filelist = list(_discover_cdx_files(data_dir))
         except OSError as exc:
             tkinter.messagebox.showerror(title='Could not list directory',
                                          message=str(exc))
             return
 
         self._clear_file_preview()
-        self._available_directory = outdir
-        self.ddir.set(outdir)
+        self._chosen_directory = chosen
+        self._available_directory = data_dir
+        self.ddir.set(chosen)
         self.available.setlist(filelist)
         self._clear_loaded_files()
 
@@ -525,9 +527,9 @@ class Application(tkinter.Tk):
         Puts all the data in memory maybe this is not a good idea...
         """
         data_dir = self._available_directory
-        if not data_dir or self.ddir.get() != data_dir:
-            tkinter.messagebox.showwarning(title='No directory selected',
-                    message='Choose a data directory before selecting files.')
+        if not data_dir or self.ddir.get() != self._chosen_directory:
+            tkinter.messagebox.showwarning(title='No project directory selected',
+                    message='Choose a project directory before selecting files.')
             return
 
         selected_available = self.available.getcurselection()

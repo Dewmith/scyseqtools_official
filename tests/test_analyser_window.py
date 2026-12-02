@@ -93,8 +93,9 @@ def test_load_checks_a_framework_with_no_sites(tmp_path, framework_files):
         _load_codix_appstate(tmp_path, ("empty.cdx", "reference.cdx"))
 
 
-def test_get_directory_lists_cdx_files_throughout_the_tree(monkeypatch, tmp_path):
-    data_dir = tmp_path / "data"
+def test_get_directory_lists_project_recordings_or_scans_the_chosen_folder(monkeypatch, tmp_path):
+    project_dir = tmp_path / "project"
+    data_dir = project_dir / "data"
     recordings = [
         "first.cdx",
         "Participant A/Visit 1/Rater 1/baseline.cdx",
@@ -107,26 +108,33 @@ def test_get_directory_lists_cdx_files_throughout_the_tree(monkeypatch, tmp_path
         path = data_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
+    (project_dir / "outside-data.cdx").touch()
 
-    no_cdx_dir = tmp_path / "no_cdx"
-    (no_cdx_dir / "folder.cdx").mkdir(parents=True)
-    (no_cdx_dir / "folder.cdx" / "report.html").touch()
+    standalone_dir = tmp_path / "standalone"
+    (standalone_dir / "folder.cdx").mkdir(parents=True)
+    (standalone_dir / "folder.cdx" / "report.html").touch()
+    (standalone_dir / "data").touch()
+    (standalone_dir / "recording.cdx").touch()
 
     rater_dir = data_dir / "Participant A" / "Visit 1" / "Rater 2"
-    choose_directory = Mock(side_effect=[str(data_dir), str(rater_dir), str(no_cdx_dir)])
+    selections = [
+        (project_dir, data_dir, recordings),
+        (data_dir, data_dir, recordings),
+        (rater_dir, rater_dir, ["baseline.CDX"]),
+        (standalone_dir, standalone_dir, ["recording.cdx"]),
+    ]
+    choose_directory = Mock(side_effect=[str(chosen) for chosen, _, _ in selections])
     monkeypatch.setattr(filedialog, "askdirectory", choose_directory)
     app = Mock(spec=["ddir", "available", "_clear_file_preview", "_clear_loaded_files"])
 
-    Application.get_directory(app)
-    app.available.setlist.assert_called_with(recordings)
-    assert app._available_directory == str(data_dir)
+    for chosen, recording_root, filenames in selections:
+        Application.get_directory(app)
+        app.available.setlist.assert_called_with(filenames)
+        app.ddir.set.assert_called_with(str(chosen))
+        assert app._available_directory == str(recording_root)
 
-    Application.get_directory(app)
-    app.available.setlist.assert_called_with(["baseline.CDX"])
-
-    Application.get_directory(app)
-    app.available.setlist.assert_called_with([])
-    assert app._clear_file_preview.call_count == 3
+    assert choose_directory.call_args.kwargs["title"] == "Choose project directory"
+    assert app._clear_file_preview.call_count == len(selections)
 
 
 def test_cancelled_or_failed_directory_scan_keeps_the_current_tree(monkeypatch, tmp_path):
@@ -137,13 +145,15 @@ def test_cancelled_or_failed_directory_scan_keeps_the_current_tree(monkeypatch, 
     monkeypatch.setattr(messagebox, "showerror", error)
     app = Mock(spec=["ddir", "available", "_clear_file_preview", "_clear_loaded_files"])
     app.ddir.get.return_value = original
-    app._available_directory = original
+    app._chosen_directory = original
+    app._available_directory = str(tmp_path / "data")
 
     Application.get_directory(app)
     error.assert_not_called()
     Application.get_directory(app)
     error.assert_called_once()
-    assert app._available_directory == original
+    assert app._chosen_directory == original
+    assert app._available_directory == str(tmp_path / "data")
     app.ddir.set.assert_not_called()
     app.available.setlist.assert_not_called()
     app._clear_file_preview.assert_not_called()

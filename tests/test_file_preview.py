@@ -277,7 +277,9 @@ def test_available_tree_keeps_collapsed_checks_and_distinguishes_duplicate_filen
 
     load_error = Mock()
     monkeypatch.setattr(messagebox, "showerror", load_error)
-    _choose(monkeypatch, app, directory)
+    _choose(monkeypatch, app, tmp_path)
+    assert app.dir_but.cget("text") == "Choose project directory"
+    assert app.ddir.get() == str(tmp_path)
     panel = app.file_preview
     available = app.available
 

@@ -174,7 +174,7 @@ Analysis Guide
 Open the extracted Analyser app. For a Python installation, run ``scyseq-analyser``.
 
 You can close the analyser with **Quit** on the *Configuration* tab or the
-window's close button without selecting a folder. Cancelling **Choose data
+window's close button without selecting a folder. Cancelling **Choose project
 directory** returns to the analyser and preserves the current selection.
 
 For a graphical version of loading data, choosing an analysis, and saving
@@ -183,23 +183,26 @@ outputs, open the :ref:`analyser-workflow-flowchart` on the flowcharts page.
 Analysis Workflow
 ^^^^^^^^^^^^^^^^^
 
-1. Click **Choose data directory** and select the Encoder project's ``data``
-   directory or another folder containing coded ``.cdx`` files.
+1. Click **Choose project directory** and select the Encoder project folder.
+   The Analyser automatically opens its ``data/`` subfolder. You can also
+   select ``data/`` directly, a recording folder inside it, or a folder of
+   standalone ``.cdx`` files.
 2. In *Available files*, browse the expanded folder tree, typically participant,
    session, and rater. Use the arrows to collapse or reopen folders. Click a
    filename to preview it, and check the files you want to analyse. Collapsing
    a folder keeps its files checked.
 3. Click **Load checked files**. The *Loaded files* list shows paths relative to
-   the chosen directory and its heading shows the count. Check files in this
+   the recording folder and its heading shows the count. Check files in this
    list and click **Remove selected** to remove them.
 4. Choose an analysis tab and select the required sites, codes, sequences, and
    parameters.
 5. Click the tab's **Compute** or **Launch** button.
 6. Choose the output folder when prompted.
 
-The analyser creates or uses an ``analyzer_files/`` folder next to the selected
-data directory. Each analysis tab proposes a subfolder inside
-``analyzer_files/`` as the default output location.
+The Analyser creates or uses an ``analyzer_files/`` folder next to the
+recording folder. When you select an Encoder project, ``analyzer_files/`` is
+inside the project, next to ``data/``. Analysis tabs that prompt for an output
+folder propose a subfolder inside ``analyzer_files/``.
 
 Analysis Tabs
 ^^^^^^^^^^^^^

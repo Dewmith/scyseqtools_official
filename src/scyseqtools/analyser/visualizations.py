@@ -245,7 +245,8 @@ class VisualizationsTool:
 
             viewer = GraphViewer(
                 self.parent, figure, title=title, description=description,
-                filename=_graph_svg_filename(graph_type, tracks), directory=self.parent.ddir.get(),
+                filename=_graph_svg_filename(graph_type, tracks),
+                directory=self.parent._loaded_directory,
             )
         except (RuntimeError, TclError, ValueError) as exc:
             messagebox.showerror("Could not view graph", str(exc), parent=dialog_parent or self.tab)

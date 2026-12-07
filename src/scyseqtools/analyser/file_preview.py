@@ -1,6 +1,7 @@
 """The Configuration tab's independent, read-only CDX preview."""
 
 from bisect import bisect_right
+from math import ceil
 from pathlib import Path
 import tkinter as tk
 from tkinter import font, ttk
@@ -12,6 +13,7 @@ from scyseqtools.analyser.preview_data import PreviewReader
 
 PLACEHOLDER = "Select a file to preview its contents."
 PAGE_SIZE = 200
+SWATCH_SIZE = 12
 
 
 def _seconds(milliseconds):
@@ -30,14 +32,21 @@ def _duration(milliseconds):
     return f"{result}.{fraction:03}" if fraction else result
 
 
-def _scrollable_tree(parent, **options):
+def _scrollable_tree(parent, *, on_scroll=None, **options):
     frame = ttk.Frame(parent)
     frame.columnconfigure(0, weight=1)
     frame.rowconfigure(0, weight=1)
     tree = ttk.Treeview(frame, **options)
     vertical = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
     horizontal = ttk.Scrollbar(frame, orient="horizontal", command=tree.xview)
-    tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+
+    def scrolled(scrollbar, first, last):
+        scrollbar.set(first, last)
+        if on_scroll is not None:
+            on_scroll()
+
+    tree.configure(yscrollcommand=lambda first, last: scrolled(vertical, first, last),
+                   xscrollcommand=lambda first, last: scrolled(horizontal, first, last))
     tree.grid(row=0, column=0, sticky="nsew")
     vertical.grid(row=0, column=1, sticky="ns")
     horizontal.grid(row=1, column=0, sticky="ew")
@@ -300,6 +309,8 @@ class FilePreview(ttk.LabelFrame):
         self._poll_job = self._fit_job = None
         self._inserts = set()
         self._swatches = {}
+        self._event_swatches = []
+        self._swatch_job = None
         self._branches = {}
         self._offset = 0
         self.data = None
@@ -373,16 +384,22 @@ class FilePreview(ttk.LabelFrame):
         self._content.rowconfigure(6, weight=2)
         self._events_box.columnconfigure(0, weight=1)
         self._events_box.rowconfigure(0, weight=1)
-        frame, self.events = _scrollable_tree(
-            self._events_box, columns=("time", "end", "duration", "site"), height=4)
-        frame.grid(row=0, column=0, columnspan=3, sticky="nsew")
-        headings = (("#0", "Category / state", 140), ("time", "Time (s)", 72),
+        headings = (("time", "Time (s)", 72), ("category", "Category / state", 140),
                     ("end", "End (s)", 72), ("duration", "Duration (s)", 80), ("site", "Site", 100))
+        frame, self.events = _scrollable_tree(
+            self._events_box, columns=tuple(name for name, _, _ in headings), height=4,
+            show="headings", on_scroll=self._schedule_event_swatches)
+        frame.grid(row=0, column=0, columnspan=3, sticky="nsew")
         for name, label, width in headings:
             self.events.heading(name, text=label)
+            text_column = name in ("category", "site")
             self.events.column(name, width=width, minwidth=min(width, 65),
-                               anchor="w" if name in ("#0", "site") else "e",
-                               stretch=name in ("#0", "site"))
+                               anchor="w" if text_column else "e", stretch=text_column)
+        table_font = ttk.Style(self).lookup("Treeview", "font") or "TkDefaultFont"
+        space_width = max(1, font.Font(root=self, font=table_font).measure(" "))
+        self._category_padding = " " * ceil((SWATCH_SIZE + 3) / space_width)
+        for sequence in ("<Map>", "<Configure>", "<B1-Motion>", "<ButtonRelease-1>"):
+            self.events.bind(sequence, self._schedule_event_swatches, add="+")
         self._row_count = ttk.Label(self._events_box)
         self._row_count.grid(row=1, column=0, sticky="w")
         self._prev = ttk.Button(self._events_box, text="Previous", command=lambda: self._page(-1))
@@ -431,6 +448,11 @@ class FilePreview(ttk.LabelFrame):
             tree.delete(*tree.get_children())
             tree.xview_moveto(0)
             tree.yview_moveto(0)
+        if self._swatch_job is not None:
+            self.after_cancel(self._swatch_job)
+            self._swatch_job = None
+        for swatch in self._event_swatches:
+            swatch.place_forget()
         self._branches.clear()
         self._swatches.clear()
         for text in (self._metadata, self.legend):
@@ -515,9 +537,9 @@ class FilePreview(ttk.LabelFrame):
 
     def _swatch(self, key):
         if key not in self._swatches:
-            image = tk.PhotoImage(master=self, width=12, height=12)
-            image.put("#575757", to=(1, 1, 11, 11))
-            image.put(self.data.colors[key], to=(2, 2, 10, 10))
+            image = tk.PhotoImage(master=self, width=SWATCH_SIZE, height=SWATCH_SIZE)
+            image.put("#575757", to=(1, 1, SWATCH_SIZE - 1, SWATCH_SIZE - 1))
+            image.put(self.data.colors[key], to=(2, 2, SWATCH_SIZE - 2, SWATCH_SIZE - 2))
             self._swatches[key] = image
         return self._swatches[key]
 
@@ -552,13 +574,86 @@ class FilePreview(ttk.LabelFrame):
         self.legend.configure(state="disabled")
         return name
 
+    def _schedule_event_swatches(self, event=None):
+        if self._swatch_job is None and self.events.winfo_ismapped():
+            self._swatch_job = self.after_idle(self._draw_event_swatches)
+
+    def _event_swatch_positions(self):
+        tree = self.events
+        rows = tree.get_children()
+        first, last = tree.yview()
+        visible = rows[round(first * len(rows)):round(last * len(rows)) + 1]
+        if not visible or not tree.winfo_ismapped():
+            return
+        row_box = tree.bbox(visible[0])
+        if not row_box:
+            return
+        row_x, _, table_width, _ = row_box
+        first, last = tree.xview()
+        view_left = row_x + round(first * table_width)
+        view_right = row_x + round(last * table_width)
+
+        for row in visible:
+            cell = tree.bbox(row, "category")
+            if not cell:
+                continue
+            cell_x, cell_y, _, row_height = cell
+            # The Tk data-cell layout insets its text by four pixels.
+            image_x = cell_x + 4
+            image_y = cell_y + (row_height - SWATCH_SIZE) // 2
+            # The outermost pixel of the image is transparent.
+            left = max(view_left, image_x + 1)
+            right = min(view_right, image_x + SWATCH_SIZE - 1)
+            if left >= right:
+                continue
+            top = max(cell_y, image_y + 1)
+            bottom = min(cell_y + row_height, image_y + SWATCH_SIZE - 1)
+            while bottom > top and tree.identify_region(left, bottom - 1) != "cell":
+                bottom -= 1
+            if top < bottom:
+                yield row, (left, top, right - left, bottom - top), (image_x - left, image_y - top)
+
+    def _draw_event_swatches(self):
+        self._swatch_job = None
+        used = 0
+        for row, (x, y, width, height), image_position in self._event_swatch_positions():
+            if used == len(self._event_swatches):
+                self._event_swatches.append(self._new_event_swatch())
+            swatch = self._event_swatches[used]
+            swatch.itemconfigure("swatch", image=self.events.item(row, "image")[0])
+            swatch.coords("swatch", *image_position)
+            swatch.place(x=x, y=y, width=width, height=height)
+            used += 1
+        for swatch in self._event_swatches[used:]:
+            swatch.place_forget()
+
+    def _new_event_swatch(self):
+        # Tk 8.6 draws item images in its fixed tree column. Overlay the same image on the data cell.
+        swatch = tk.Canvas(self.events, highlightthickness=0, borderwidth=0, takefocus=False)
+        swatch.create_image(0, 0, anchor="nw", tags=("swatch",))
+        for sequence in ("<Button-1>", "<B1-Motion>", "<ButtonRelease-1>",
+                         "<MouseWheel>", "<Button-4>", "<Button-5>"):
+            swatch.bind(sequence, lambda event, sequence=sequence: self._forward_swatch_event(sequence, event))
+        return swatch
+
+    def _forward_swatch_event(self, sequence, event):
+        tree = self.events
+        options = dict(x=event.x_root - tree.winfo_rootx(), y=event.y_root - tree.winfo_rooty(),
+                       time=event.time, state=event.state)
+        if sequence == "<MouseWheel>":
+            options["delta"] = event.delta
+        tree.event_generate(sequence, **options)
+        return "break"
+
     def _show_page(self):
         self.events.delete(*self.events.get_children())
         self.events.yview_moveto(0)
         for item in self.data.page(self._offset, PAGE_SIZE):
-            self.events.insert("", "end", text=f"{item.category} / {item.state}", image=self._swatch(item.key),
-                               values=(_seconds(item.start), _seconds(item.end),
+            label = f"{item.category} / {item.state}"
+            self.events.insert("", "end", text=label, image=self._swatch(item.key),
+                               values=(_seconds(item.start), self._category_padding + label, _seconds(item.end),
                                        _seconds(item.duration), item.site))
+        self._schedule_event_swatches()
         total = self.data.total
         stop = min(total, self._offset + PAGE_SIZE)
         text = f"{self._offset + 1:,}–{stop:,} of {total:,}" if total else "No recorded observations"

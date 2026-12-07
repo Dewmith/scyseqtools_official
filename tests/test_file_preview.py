@@ -3,7 +3,7 @@ import os
 import sys
 from threading import Event
 from time import monotonic, sleep
-from tkinter import Button, Label, filedialog, messagebox
+from tkinter import Button, Canvas, Label, filedialog, messagebox
 from unittest.mock import Mock
 
 import pytest
@@ -490,6 +490,86 @@ def test_preview_widgets_use_same_swatch_and_tooltip_shows_original_time(app, tm
         pytest.fail("The first interval was not rendered")
     _wait(app, timeline._tooltip.winfo_ismapped)
     assert timeline._tooltip.cget("text") == "Participant / Gaze · Away\nTimestamp 1.2 s · Duration 0.3 s"
+
+
+def test_recorded_observations_put_time_first_in_both_file_lists(app, tmp_path, monkeypatch):
+    path = _write(tmp_path / "timed.cdx", _record())
+    _choose(monkeypatch, app, tmp_path)
+    app.geometry("645x425")
+    app.update()
+    _, sash_y = app.file_panes.sash_coord(0)
+    app.file_panes.sash_place(0, app.file_panes.winfo_width() - 280, sash_y)
+    app.update()
+    panel = app.file_preview
+    tree = panel.events
+    columns = ("time", "category", "end", "duration", "site")
+    expected_rows = [
+        ("1.2", "Gaze / Away", "1.5", "0.3", "Participant"),
+        ("1.2", "Speech / Speaking", "1.5", "0.3", "Participant"),
+        ("1.2", "Gaze / Task", "1.5", "0.3", "Témoin"),
+        ("1.5", "Gaze / Task", "—", "—", "Participant"),
+        ("1.5", "Speech / Silent", "—", "—", "Participant"),
+        ("1.5", "Gaze / Away", "—", "—", "Témoin"),
+        ("2.5", "Gaze / Away", "3", "0.5", "Participant"),
+        ("2.5", "Speech / Speaking", "3", "0.5", "Participant"),
+        ("3", "Gaze / Away", "3.5", "0.5", "Participant"),
+        ("3", "Speech / Silent", "3.5", "0.5", "Participant"),
+        ("—", "Gaze / Task", "—", "—", "Participant"),
+        ("—", "Speech / Speaking", "—", "—", "Participant"),
+    ]
+
+    def visible_swatch(row):
+        x, y, width, height = tree.bbox(row, "category")
+        swatch = next(child for child in tree.winfo_children()
+                      if isinstance(child, Canvas) and child.winfo_ismapped()
+                      and y <= child.winfo_y() < y + height)
+        assert x <= swatch.winfo_x() < x + width
+        assert tree.identify_column(swatch.winfo_x()) == "#2"
+        assert swatch.itemcget("swatch", "image") == tree.item(row, "image")[0]
+        return swatch
+
+    for source in (app.available, app.selected):
+        _click(app, source, path.name)
+        _wait(app, lambda: panel.data is not None and bool(tree.get_children()))
+        assert tree.xview()[0] == tree.yview()[0] == 0
+        assert tree.xview()[1] < 1 and tree.yview()[1] < 1
+        assert [tree.heading(f"#{index}", "text") for index in range(1, 6)] == [
+            "Time (s)", "Category / state", "End (s)", "Duration (s)", "Site",
+        ]
+        rows = tree.get_children()
+        assert [tuple(tree.set(row, column).lstrip(" ") for column in columns)
+                for row in rows] == expected_rows
+        panel._viewport.yview_moveto(1)
+        app.update()
+        left, _, table_width, _ = tree.bbox(rows[0])
+        assert tree.identify_column(left + 5) == "#1"
+
+        swatch = visible_swatch(rows[0])
+        swatch.event_generate("<Button-1>", x=2, y=2)
+        assert tree.selection() == (rows[0],)
+        if app.tk.call("tk", "windowingsystem") == "x11":
+            swatch.event_generate("<Button-5>", x=2, y=2)
+        else:
+            swatch.event_generate("<MouseWheel>", x=2, y=2, delta=-120)
+        app.update()
+        top, _ = tree.yview()
+        assert top > 0
+        first_visible = rows[round(top * len(rows))]
+        swatch = visible_swatch(first_visible)
+        width = swatch.winfo_width()
+        scroll = swatch.winfo_x() - left + width // 2
+        tree.xview_moveto(scroll / table_width)
+        app.update()
+        clipped = visible_swatch(first_visible)
+        assert clipped.winfo_x() == left and 0 < clipped.winfo_width() < width
+        tree.xview_moveto(1)
+        app.update()
+        assert tree.xview()[1] == panel._viewport.yview()[1] == 1
+
+        if source is app.available:
+            app.available.checkboxes[path.name].invoke()
+            app.file_but.invoke()
+            assert app.selected_files == [path.name]
 
 
 def test_large_preview_bounds_rendering_and_supports_navigation(app, tmp_path, monkeypatch):

@@ -64,9 +64,10 @@ class ProjectSelectors(ttk.LabelFrame):
         if self.on_change:
             self.on_change()
 
-    def freeze(self):
-        for box in self.boxes.values():
-            box.configure(state="disabled")
+    def freeze(self, *, session_only=False):
+        for label, box in self.boxes.items():
+            if not session_only or label != "Rater":
+                box.configure(state="disabled")
 
 
 class LegacyRaterDialog(simpledialog.Dialog):

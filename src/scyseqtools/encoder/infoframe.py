@@ -11,6 +11,7 @@ from tkinter.colorchooser import askcolor
 import ttkbootstrap as ttk
 
 from scyseqtools.encoder.config import load_encoder_config
+from scyseqtools.encoder.mediadialog import MediaImportDialog, MediaPlacementDialog
 from scyseqtools.encoder.project import (
     CDX_FILETYPES, JOD_FILETYPES, Selection, check_writable, rater_name_key, read_cdx, write_text,
 )
@@ -112,7 +113,7 @@ class InfoFrame(tkinter.LabelFrame):
         self._pending_rater = ""
         self._code_source = None
         self._accepted_code_session = None
-        self._accepted_media_session = None
+        self._standalone_media = False
         self._rater_default = ""
         self.selectors = None
         if parent.project:
@@ -209,7 +210,7 @@ class InfoFrame(tkinter.LabelFrame):
         self._rater_default = name
 
     def confirm_rater_name(self, name):
-        if not self.project or self.session_path is not None:
+        if not self.project or self.session_path is not None or self._standalone_media:
             return True
         selection = self._selection()
         if not selection.rater or not self.project.has_session(selection):
@@ -243,46 +244,34 @@ class InfoFrame(tkinter.LabelFrame):
         return False
 
     def confirm_coding_context(self):
-        if not self.project or self.session_path is not None:
+        if not self.project or self.session_path is not None or self._standalone_media:
             return True
-        selection = self._selection()
-        if not self.project.has_session(selection):
-            return tkinter.messagebox.askyesno(
-                "Start standalone coding?",
-                "For project coding, select a participant and session. "
-                "Use Project Details to add a missing mapping.\n\nStart this sequence as standalone?",
-                parent=self, default="no",
-            )
-        media = Path(self.application.container["media"])
-        mapped = self.project.mapped_selection(self.project.path_folders(media, "media"))
-        session = selection.session_only()
-        if mapped.session_only() != session and self._accepted_media_session != session:
-            target = self.project.directory("media", selection)
-            if not tkinter.messagebox.askyesno(
-                "Confirm recording for session",
-                f"Use {media.name} for {target.parent.name} / {target.name}?",
-                parent=self, default="no",
-            ):
-                return False
-            self._accepted_media_session = session
-        return not self._code_source or self._confirm_code_session(self._code_source, selection)
+        return not self._code_source or self._confirm_code_session(self._code_source, self._selection())
 
     def coding_started(self, rater):
         if self.selectors:
-            if self.session_path is None and self.project.has_session(self._selection()):
+            if (self.session_path is None and not self._standalone_media
+                    and self.project.has_session(self._selection())):
                 self._coding_selection = self._selection()
                 self._pending_rater = rater
             self.selectors.freeze()
             self.project_details.configure(state="disabled")
 
-    def _load_media(self, filename):
+    def _media_tracks(self, filename):
         try:
             tracks = U.media_track_types(filename)
         except (OSError, ValueError, RuntimeError) as error:
             tkinter.messagebox.showerror("Cannot load media file", str(error), parent=self)
-            return False
+            return None
         if not tracks.intersection({"Video", "Audio"}):
             tkinter.messagebox.showinfo("Cannot load media file", filename, parent=self)
+            return None
+        return tracks
+
+    def _load_media(self, filename, *, tracks=None):
+        if tracks is None:
+            tracks = self._media_tracks(filename)
+        if tracks is None:
             return False
         if not self.application.make_media_player(filename, has_video="Video" in tracks):
             return False
@@ -298,35 +287,74 @@ class InfoFrame(tkinter.LabelFrame):
         )
         if not filename:
             return
-        if not self._load_media(filename):
+        tracks = self._media_tracks(filename)
+        if tracks is None:
             return
+        media_selection = None
         if self.project:
-            folders = self.project.path_folders(Path(filename), "media")
-            mapped = self.project.mapped_selection(folders)
-            if folders and not mapped.session and tkinter.messagebox.askyesno(
-                "Register media folders",
-                f"Register {' / '.join(folders)} as a participant and session in this project?",
-                parent=self,
-            ):
-                self._edit_project(folders)
-                mapped = self.project.mapped_selection(folders)
-            if mapped.session:
-                selection = self._selection()
-                matches = (selection.participant in ("", mapped.participant)
-                           and selection.session in ("", mapped.session))
-                keep = self.project.directory("media", selection)
-                decline = (f" Choose No to keep {keep.parent.name} / {keep.name} for this recording."
-                           if selection.session else "")
-                if matches or tkinter.messagebox.askyesno(
-                    "Switch project session",
-                    f"Use the session from the selected media folder, {' / '.join(folders)}?{decline}",
-                    parent=self,
-                ):
-                    self.selectors.set(Selection(mapped.participant, mapped.session, selection.rater))
-                elif selection.session:
-                    self._accepted_media_session = selection.session_only()
+            chosen = self._choose_project_media(filename, selection)
+            if chosen is None:
+                return
+            filename, media_selection = chosen
+        if not self._load_media(filename, tracks=tracks):
+            return
+        if self.selectors:
+            self._standalone_media = media_selection is None
+            if self._standalone_media:
+                self.selectors.set(Selection())
+                self.selectors.grid_remove()
+                ttk.Label(self, text="Standalone recording").grid(
+                    row=0, column=0, columnspan=4, sticky="w", pady=(0, 6),
+                )
+            else:
+                self.selectors.set(media_selection)
+            self.selectors.freeze(session_only=not self._standalone_media)
+            self.project_details.configure(state="disabled")
         self.media_load.config(state="disabled")
         self.code_load.config(state="normal")
+
+    def _choose_project_media(self, filename, selection):
+        folders = self.project.path_folders(Path(filename), "media")
+        mapped = self.project.mapped_selection(folders)
+        if folders and not mapped.session and tkinter.messagebox.askyesno(
+            "Register media folders",
+            f"Register {' / '.join(folders)} as a participant and session in this project?",
+            parent=self,
+        ):
+            self._edit_project(folders)
+            mapped = self.project.mapped_selection(folders)
+            selection = self._selection()
+        mapped_folder = None
+        if mapped.session:
+            mapped = Selection(mapped.participant, mapped.session, selection.rater)
+            if (selection.participant in ("", mapped.participant)
+                    and selection.session in ("", mapped.session)):
+                return filename, mapped
+            mapped_folder = self.project.directory("media", mapped)
+
+        target = self.project.directory("media", selection) if self.project.has_session(selection) else None
+        choice = MediaPlacementDialog(self, filename, target, mapped_folder).result
+        if choice == "standalone":
+            return filename, None
+        if choice == "mapped":
+            return filename, mapped
+        if choice == "select":
+            label = "Session" if selection.participant else "Participant"
+            available = (self.project.sessions(selection.participant) if selection.participant
+                         else self.project.participants)
+            if available:
+                self.selectors.boxes[label].focus_set()
+            else:
+                self.project_details.focus_set()
+        if choice != "copy":
+            return None
+
+        copy = MediaImportDialog(self, self.project, selection, filename)
+        if copy.error is not None:
+            tkinter.messagebox.showerror("Cannot copy recording", f"{target}\n\n{copy.error}", parent=self)
+        if copy.result is None:
+            return None
+        return copy.result.as_posix(), selection
 
     def ask_code(self):
         if self.application.control.state in ["c_playing", "s_playing"]:

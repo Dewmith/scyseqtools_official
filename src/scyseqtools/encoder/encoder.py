@@ -366,7 +366,7 @@ class Application(ApplicationWindow):
             self.control.grid(row=1, column=0, sticky="nsew")
         except Exception as error:
             self.close_media_player()
-            tkinter.messagebox.showerror("Cannot open media player", str(error), parent=self)
+            tkinter.messagebox.showerror("Cannot open media player", f"{fname}\n\n{error}", parent=self)
             return False
         self.state['media_loaded'] = True
         self.container['media'] = Path(fname).absolute().as_posix()

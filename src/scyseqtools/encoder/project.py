@@ -37,25 +37,31 @@ def write_text(path, text, *, replace=True):
             stream.write(text)
         if replace:
             pending.replace(path)
-        elif os.name == "nt":
-            pending.rename(path)  # Windows rename fails if the destination exists.
         else:
-            try:
-                os.link(pending, path)
-            except OSError as error:
-                if error.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS, errno.EMLINK):
-                    raise
-                with pending.open("rb") as source:
-                    output = path.open("xb")
-                    try:
-                        with output:
-                            copyfileobj(source, output)
-                    except BaseException:
-                        path.unlink(missing_ok=True)
-                        raise
+            publish_new_file(pending, path)
     finally:
         if pending is not None:
             pending.unlink(missing_ok=True)
+
+
+def publish_new_file(staged, path, *, copy_stream=copyfileobj):
+    """Publish a staged file without overwriting an existing destination."""
+    if os.name == "nt":
+        staged.rename(path)  # Windows rename fails if the destination exists.
+        return
+    try:
+        os.link(staged, path)
+    except OSError as error:
+        if error.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS, errno.EMLINK):
+            raise
+        with staged.open("rb") as source:
+            output = path.open("xb")
+            try:
+                with output:
+                    copy_stream(source, output)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
 
 
 @contextmanager

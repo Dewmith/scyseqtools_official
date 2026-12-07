@@ -64,6 +64,141 @@ def apply_filter(history, choice):
     return history.body.get("1.0", "end-1c")
 
 
+def choose_media_action(monkeypatch, label):
+    from scyseqtools.encoder import infoframe
+
+    class ChooseMediaPlacement(infoframe.MediaPlacementDialog):
+        def grab_set(self):
+            super().grab_set()
+            button_frame = self.winfo_children()[-1]
+            button = next(child for child in button_frame.winfo_children() if child.cget("text") == label)
+            self.after(0, button.invoke)
+
+    monkeypatch.setattr(infoframe, "MediaPlacementDialog", ChooseMediaPlacement)
+
+
+@pytest.mark.parametrize("copy_to_session", [True, False], ids=["project-copy", "standalone"])
+def test_media_choice_controls_saved_path_and_retrieval(
+        launch, session_files, managed_project, tmp_path, monkeypatch, copy_to_session):
+    from scyseqtools.encoder.project import Selection
+
+    media, code, standalone_cdx, _ = session_files
+    media.write_bytes(b"recording")
+    selection = Selection("P001", "S001", "R001")
+    folder = managed_project.directory("media", selection)
+    app = launch()
+    app.project = managed_project
+    app.start_session()
+    app.info.selectors.set(selection)
+    choose_media_action(monkeypatch, "Copy to session" if copy_to_session else "Use standalone")
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", Mock(side_effect=[str(media), str(code)]))
+
+    app.info.media_load.invoke()
+    if copy_to_session:
+        recording = folder / media.name
+        assert recording.read_bytes() == media.read_bytes() == b"recording"
+        assert app.info.selectors.get() == selection
+        for label in ("Participant", "Session"):
+            assert app.info.selectors.boxes[label].instate(["disabled"])
+        assert app.info.selectors.boxes["Rater"].instate(["readonly", "!disabled"])
+        cdx = managed_project.directory("data", selection) / "P001_S001_R001_seq-001.cdx"
+    else:
+        assert not folder.exists()
+        assert app.info.selectors.get() == Selection()
+        recording = media
+        cdx = standalone_cdx
+
+    assert app.container["media"] == recording.as_posix()
+    assert app.info.directory_msg.cget("text") == str(recording.parent)
+    app.info.code_load.invoke()
+    app.framework.spec_frame.person.set("Alice")
+    app.framework.spec_frame.start_but.invoke()
+    app.control.step_play(0, 3123)
+    app.update()
+    enter_sample(app.framework, "quiet", "first observation")
+    monkeypatch.setattr(encoder.filedialog, "asksaveasfilename", lambda **_: str(cdx))
+    app.framework.coding_frame.record_but.invoke()
+
+    saved = json.loads(cdx.read_bytes())
+    assert saved["media"] == recording.as_posix()
+    if copy_to_session:
+        assert saved["project_context"] == managed_project.sequence_identity(selection, 1)
+        media.rename(tmp_path / "moved.wav")
+    else:
+        assert "project_context" not in saved
+        assert not folder.exists()
+    app._return_home()
+    app.retrieve_session()
+    choose = Mock(return_value=str(cdx))
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose)
+    app.info.data_load.invoke()
+    choose.assert_called_once()
+    assert app.info.session_path == cdx
+    assert app.container["media"] == recording.as_posix()
+
+
+def test_copied_recording_can_be_retried_after_player_failure(
+        launch, session_files, managed_project, monkeypatch):
+    from scyseqtools.encoder.project import Selection
+
+    media, _, _, player = session_files
+    media.write_bytes(b"recording")
+    selection = Selection("P001", "S001")
+    recording = managed_project.directory("media", selection) / media.name
+    app = launch()
+    app.project = managed_project
+    app.start_session()
+    app.info.selectors.set(selection)
+    choose_media_action(monkeypatch, "Copy to session")
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", Mock(return_value=str(media)))
+    backend = Mock(side_effect=[RuntimeError("Player unavailable"), player])
+    monkeypatch.setattr(playercontrol, "create_player_backend", backend)
+    error = Mock()
+    monkeypatch.setattr(encoder.tkinter.messagebox, "showerror", error)
+
+    app.info.media_load.invoke()
+    assert recording.read_bytes() == media.read_bytes()
+    assert recording.as_posix() in error.call_args.args[1]
+    assert not app.container["media"]
+    assert app.info.media_load.instate(["!disabled"])
+    assert app.info.selectors.boxes["Session"].instate(["!disabled"])
+
+    app.info.media_load.invoke()
+    assert app.container["media"] == recording.as_posix()
+    assert list(recording.parent.iterdir()) == [recording]
+    assert app.info.selectors.boxes["Session"].instate(["disabled"])
+    error.assert_called_once()
+
+
+@pytest.mark.parametrize("action", ["Use file’s session", "Cancel"])
+def test_media_from_another_session_can_open_in_place_or_cancel(
+        launch, session_files, managed_project, monkeypatch, action):
+    from scyseqtools.encoder.project import Selection
+
+    media, _, _, _ = session_files
+    selected = Selection("P001", "S001", "R001")
+    mapped = Selection("P001", "S002", "R001")
+    folder = managed_project.directory("media", mapped)
+    folder.mkdir(parents=True)
+    media = media.rename(folder / media.name)
+    app = launch()
+    app.project = managed_project
+    app.start_session()
+    app.info.selectors.set(selected)
+    choose_media_action(monkeypatch, action)
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", lambda **_: str(media))
+
+    app.info.media_load.invoke()
+    assert not managed_project.directory("media", selected).exists()
+    if action == "Cancel":
+        assert not app.container["media"]
+        assert app.info.media_load.instate(["!disabled"])
+        assert app.info.selectors.get() == selected
+    else:
+        assert app.container["media"] == media.as_posix()
+        assert app.info.selectors.get() == mapped
+
+
 def test_project_coding_copy_and_resume(launch, session_files, managed_project, tmp_path, monkeypatch):
     from pathlib import Path
 

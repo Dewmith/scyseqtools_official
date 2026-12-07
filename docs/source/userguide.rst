@@ -44,13 +44,14 @@ on the first record. The Encoder assigns each mapping an ID and remembers the
 project across launches. Use **Project Details…** to edit the mappings or
 relink a renamed folder while keeping its ID.
 
-Place recordings under ``media/<participant>/<session>/``. The Encoder reads
-from this protected tree. Shared codebooks go in
+Recordings go under ``media/<participant>/<session>/`` and are shared by the
+session's raters. The Encoder can copy a selected recording there when you
+start a session. Shared codebooks go in
 ``codebooks/<participant>/<session>/`` and coded sequences go in
-``data/<participant>/<session>/<rater>/`` by default. Output folders are
-created when saving. If a folder is missing when browsing, the picker starts
-at the nearest existing folder. Return to the home screen to open a different
-project or choose **Close Project** to work with standalone files.
+``data/<participant>/<session>/<rater>/`` by default. Output folders are created
+when saving. When a folder is missing, the picker starts at the nearest
+existing folder. Return to the home screen to open a different project or
+choose **Close Project** to work with standalone files.
 
 Define a Code
 ^^^^^^^^^^^^^
@@ -80,9 +81,17 @@ New Session
 
 On the home screen, click **Start a new session**.
 
-1. Select a **Participant** and **Session** to browse directly to their media
-   folder, or leave them blank to browse from ``media/``. Loading a recording
-   from a mapped folder fills in the participant and session.
+1. Select a **Participant** and **Session** in **Information**, then click
+   **Load** beside *Media file*. Selecting a recording from a mapped project
+   folder can also fill in the participant and session. For a recording outside
+   the selected session, **Copy to session** creates any missing media folders
+   and opens the project copy. If a different recording has the same name,
+   confirm the proposed numbered filename to keep both. For a recording in
+   another mapped session, **Use file’s session** switches to that session.
+   **Use standalone** opens the original file and codes it as a standalone
+   recording. Choose the rater after loading if needed. To change the
+   participant or session after loading, return to the main menu and start a
+   new session.
 2. Click **Load** in the *Code file* row and select the ``.jod`` code file,
    normally from the session folder under ``codebooks/``.
 3. Use **Play/Pause**, **Forward**, and **Back** to navigate the media.
@@ -96,6 +105,7 @@ On the home screen, click **Start a new session**.
 To edit previous codes, click **Back** to reach the desired segment, restart the
 video if needed, correct the selected items, and click **Record**.
 
+The saved project sequence refers to the recording in the session media folder.
 The first **Record** finds or registers the rater, creates any missing
 folders, and opens **Save As** with a name such as
 ``P001_S001_R001_seq-001.cdx``. A returning rater keeps the same project-wide

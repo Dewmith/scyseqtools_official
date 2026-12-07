@@ -26,7 +26,7 @@ flowchart TD
     export -->|Yes| report["Save CSV and printable offline HTML report"]
     export -->|Cancel| pending["Keep result in tab and export later"]
     pending --> export
-    method --> sync["Synchronization: select two sites and a shared code"]
+    method --> sync["Synchronization: select a site and code for Source and Target"]
     sync --> launch["Launch analysis"]
     mi --> launch
     complexity --> launch

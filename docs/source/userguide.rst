@@ -220,7 +220,11 @@ Use these tabs according to the output you need:
   results table to see its sample count and percentage bars. A frequency of
   0.75 in the table corresponds to 75% of observations in the chart.
 * **Synchronization** computes synchronization likelihood, mutual information,
-  and signed direction for a source site, target site, and shared code.
+  and signed direction. In **Source** and **Target**, choose a site and then
+  a code. The sites must differ and the codes can differ as well. The Analyser
+  compares the two tracks within each loaded recording and writes one CSV row
+  per file, identifying both sites and codes. Each comparison needs two or
+  more paired observations. Recordings without timestamps use observation order.
 * **Mutual Information** computes mutual information between two selected
   sequences.
 * **Complexity** computes normalized Lempel-Ziv complexity for one selected

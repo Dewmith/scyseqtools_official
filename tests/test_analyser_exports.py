@@ -87,14 +87,16 @@ def test_finish_codix_batch_only_after_all_conflicts_are_resolved(tmp_path, monk
 def test_synchronization_reports_its_renamed_path(tmp_path, monkeypatch):
     tool = synchronization.SynchronizationTool.__new__(synchronization.SynchronizationTool)
     tool.parent = SimpleNamespace(cwd=tmp_path)
-    tool.selected_files, tool.gdata = [], {}
-    tool.source_choice, tool.target_choice, tool.code_choice = "first", "second", "activity"
+    tool.selected_files, tool.gdata, tool.metadata = [], {}, {}
+    tool.source_site, tool.target_site = "first", "second"
+    tool.source_code, tool.target_code = "activity", "support"
     tool._selected_value = lambda choice: choice
-    original = tmp_path / synchronization.synchronization_filename("first", "second", "activity")
+    original = tmp_path / synchronization.synchronization_filename(
+        "first", "second", "activity", "support")
     original.write_text("original")
     monkeypatch.setattr(synchronization.tkinter.filedialog, "askdirectory", lambda **kw: str(tmp_path))
     monkeypatch.setattr(synchronization, "build_synchronization_table",
-                        lambda *args: (["Value"], [(42,)]))
+                        lambda *args, **kwargs: (["Value"], [(42,)]))
     monkeypatch.setattr(save_dialog, "_SaveConflictDialog", lambda *args: SimpleNamespace(result=args[-1]("new")))
     messages = []
     monkeypatch.setattr(synchronization.tkinter.messagebox, "showinfo", lambda **kw: messages.append(kw["message"]))

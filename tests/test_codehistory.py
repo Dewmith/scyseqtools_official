@@ -447,6 +447,114 @@ def enter_sample(framework, sound, comment):
 
 
 @tk_window
+@pytest.mark.parametrize("layout", ["embedded", "detached"])
+def test_back_with_resumed_observation_edit(launch, layout, session_files, scheme, monkeypatch):
+    media, _, path, _ = session_files
+    path.write_text(json.dumps({
+        "code": scheme, "media": str(media), "times": [0, 3000], "comments": ["original"],
+        "data": {"parent": {"sound": [0], "movement": [0]}, "child": {"sound": [0]}},
+    }))
+    saved = path.read_bytes()
+    app = launch(layout)
+    app.retrieve_session()
+    assert app.info.read_data(path)
+    framework = app.framework
+    framework.spec_frame.person.set("Observer")
+    framework.spec_frame.start_but.invoke()
+    enter_sample(framework, "loud", "revised")
+    app.update()
+
+    window = app._history_window if layout == "detached" else app
+    back = window.back_button if layout == "detached" else app._back_button
+    confirm = Mock(side_effect=[False, True])
+    monkeypatch.setattr(encoder.tkinter.messagebox, "askokcancel", confirm)
+    back.invoke()
+    confirm.assert_called_once_with(
+        "Back to main menu",
+        "Your unsaved changes to this observation's codes or comment will be discarded. "
+        "Return to the main menu?",
+        parent=window, default="cancel",
+    )
+    assert app.framework is framework and app.time_step == 1
+    editor = framework.coding_frame
+    assert editor.comment.get() == "revised"
+    assert all(panel.coding["sound"]["var"].get() == "loud" for panel in editor.panels)
+    assert path.read_bytes() == saved
+
+    back.invoke()
+    app.update()
+    assert app.home.winfo_viewable()
+    assert path.read_bytes() == saved
+
+
+@tk_window
+@pytest.mark.parametrize("layout", ["embedded", "detached"])
+@pytest.mark.parametrize("update", [False, True], ids=["first-record", "update-record"])
+def test_back_after_failed_record(launch, layout, update, session_files, monkeypatch):
+    from scyseqtools.encoder import infoframe
+
+    media, code, path, _ = session_files
+    app = launch(layout)
+    app.start_session()
+    assert app.info._load_media(str(media))
+    assert app.make_coding_frame(code)
+    framework = app.framework
+    editor = framework.coding_frame
+    framework.spec_frame.person.set("Observer")
+    framework.spec_frame.start_but.invoke()
+    app.control.step_play(0, 3000)
+    app.update()
+
+    monkeypatch.setattr(encoder.filedialog, "asksaveasfilename", lambda **kw: str(path))
+    saved = None
+    if update:
+        enter_sample(framework, "quiet", "original")
+        editor.record_but.invoke()
+        saved = path.read_bytes()
+        assert app.goto_recorded_step(1)
+
+    enter_sample(framework, "loud", "draft")
+    error = Mock()
+    with monkeypatch.context() as fail:
+        fail.setattr(infoframe, "write_text", Mock(side_effect=OSError("write failed")))
+        fail.setattr(encoder.tkinter.messagebox, "showerror", error)
+        editor.record_but.invoke()
+    error.assert_called_once_with("Cannot save session", "write failed", parent=framework.winfo_toplevel())
+    if update:
+        assert path.read_bytes() == saved
+    else:
+        assert not path.exists()
+
+    window = app._coding_window if layout == "detached" else app
+    back = window.back_button if layout == "detached" else app._back_button
+    confirm = Mock(side_effect=[False, True])
+    monkeypatch.setattr(encoder.tkinter.messagebox, "askokcancel", confirm)
+    back.invoke()
+    status = (
+        "Your unsaved changes to this observation's codes or comment will be discarded."
+        if update else
+        "The current unrecorded observation will be discarded, including any code selections and comment."
+    )
+    confirm.assert_called_once_with(
+        "Back to main menu", f"{status} Return to the main menu?", parent=window, default="cancel",
+    )
+    assert app.framework is framework and app.time_step == 1
+    assert editor.comment.get() == "draft"
+    assert all(panel.coding["sound"]["var"].get() == "loud" for panel in editor.panels)
+
+    editor.record_but.invoke()
+    saved = path.read_bytes()
+    record = json.loads(saved)
+    assert record["comments"] == ["draft"]
+    assert record["data"]["child"]["sound"] == [1]
+    back.invoke()
+    app.update()
+    assert confirm.call_args.args == ("Back to main menu", "Recorded observations are saved. Return to the main menu?")
+    assert app.home.winfo_viewable()
+    assert path.read_bytes() == saved
+
+
+@tk_window
 def test_record_filter_edit_and_reopen(launch, session_files, monkeypatch):
     media, code, path, player = session_files
     app = launch()

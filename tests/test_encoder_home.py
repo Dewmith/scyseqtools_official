@@ -204,7 +204,10 @@ def test_back_during_playback(launch, tmp_path, monkeypatch, layout, origin, res
     monkeypatch.setattr(encoder.tkinter.messagebox, "askokcancel", confirm)
     button = back_button(window)
     button.invoke()
-    assert confirm.call_args.kwargs["parent"] is window
+    status = "Recorded observations are saved." if resume else "No observations have been recorded yet."
+    confirm.assert_called_once_with(
+        "Back to main menu", f"{status} Return to the main menu?", parent=window, default="cancel",
+    )
     assert control.state == "s_playing"
     player.close.assert_not_called()
     button.invoke()

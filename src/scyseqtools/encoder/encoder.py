@@ -222,14 +222,31 @@ class Application(ApplicationWindow):
         self._back_button.grid()
 
     def _request_home(self, window):
-        has_work = any(self.state.values()) or (
-            self.newcode is not None and self.newcode.has_input()
-        )
-        if has_work and not tkinter.messagebox.askokcancel(
-            "Back to main menu",
-            "Return to the main menu? Any unsaved edits will be discarded. "
-            "Files you already saved will be kept.",
-            parent=window, default="cancel",
+        question = "Return to the main menu?"
+        message = None
+        if self.newcode is not None and self.newcode.has_input():
+            message = (
+                f"{question} Any unsaved edits will be discarded. "
+                "Files you already saved will be kept."
+            )
+        elif self.framework is not None and self.framework.has_edits():
+            if self.time_step in self.recorded_steps:
+                message = (
+                    "Your unsaved changes to this observation's codes or comment "
+                    f"will be discarded. {question}"
+                )
+            else:
+                message = (
+                    "The current unrecorded observation will be discarded, "
+                    f"including any code selections and comment. {question}"
+                )
+        elif self.recorded_steps:
+            message = f"Recorded observations are saved. {question}"
+        elif any(self.state.values()):
+            message = f"No observations have been recorded yet. {question}"
+
+        if message is not None and not tkinter.messagebox.askokcancel(
+            "Back to main menu", message, parent=window, default="cancel",
         ):
             return
         self._return_home()

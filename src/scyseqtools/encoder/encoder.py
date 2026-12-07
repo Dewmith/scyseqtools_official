@@ -348,7 +348,9 @@ class Application(ApplicationWindow):
         if has_video is None:
             has_video = "Video" in U.media_track_types(fname)
         try:
-            self._control_window = self._session_panel("Control", row=2, column=0)
+            self._control_window = self._session_panel(
+                "Control", scale_style="EncoderControl", row=2, column=0,
+            )
             window_id = None
             if has_video:
                 self._video_window = self._session_panel("Video", row=1, column=0, rowspan=2)
@@ -361,9 +363,10 @@ class Application(ApplicationWindow):
             if has_video:
                 self.update_idletasks()
                 window_id = self.video_surface.winfo_id()
-            self.control = PlayerControl(self._control_window, fname, application=self,
-                                         window_id=window_id)
-            self.control.grid(row=1, column=0, sticky="nsew")
+            self.control = PlayerControl(
+                self._control_window.content_parent, fname, application=self, window_id=window_id,
+            )
+            self._control_window.set_content(self.control)
         except Exception as error:
             self.close_media_player()
             tkinter.messagebox.showerror("Cannot open media player", f"{fname}\n\n{error}", parent=self)
@@ -403,6 +406,7 @@ class Application(ApplicationWindow):
             )
             save_status_label.grid(row=0, column=0, columnspan=2, sticky="w")
             self.framework.grid(row=1, column=0, sticky=U.sticky_all, padx=6, pady=(4, 0))
+            self._coding_window.set_content(self.coding_workspace)
             self._history_window = self._session_panel("Code History", row=1, column=2, rowspan=3)
             self.code_history = CodeHistoryPanel(self._history_window, self.goto_recorded_step)
             self.code_history.set_framework(self.framework.encoding)
@@ -471,8 +475,10 @@ class Application(ApplicationWindow):
             self.cwd, required_sections=("codingframework",)
         )
         coding_config = config["codingframework"]
-        self._coding_window = self._session_panel("Coding framework", row=3, column=0, columnspan=2)
-        self.coding_workspace = tkinter.LabelFrame(self._coding_window)
+        self._coding_window = self._session_panel(
+            "Coding framework", scale_style="EncoderCoding", row=3, column=0, columnspan=2,
+        )
+        self.coding_workspace = tkinter.LabelFrame(self._coding_window.content_parent)
         self.coding_workspace.configure(
             background=coding_config["background"],
             borderwidth=coding_config.getint("borderwidth"),
@@ -482,7 +488,6 @@ class Application(ApplicationWindow):
             text='Coding framework: ',
             font="TkHeadingFont",
         )
-        self.coding_workspace.grid(row=1, column=0, sticky="nsew")
         self.coding_workspace.grid_columnconfigure(0, weight=1)
         self.coding_workspace.grid_columnconfigure(1, weight=1)
         self.coding_workspace.grid_rowconfigure(1, weight=1)

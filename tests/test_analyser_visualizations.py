@@ -373,7 +373,7 @@ def test_pair_selection_and_mutual_information_shortcut_share_viewer(
         for index, param in enumerate(method.parameters):
             param.value.sget.selection_set(index)
             select = next(widget for widget in param.tk.winfo_children()
-                          if widget.winfo_class() == "Button" and widget.cget("text") == "Select")
+                          if widget.winfo_class() == "TButton" and widget.cget("text") == "Select")
             select.invoke()
             param.value.cget.selection_set(0)
         assert method.graph_recording.get() == "Recording 1.cdx"

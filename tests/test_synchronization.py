@@ -136,7 +136,7 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
         app = Application()
     try:
         tool = app.synchronization_tool
-        assert tool.launch_button["state"] == "disabled"
+        assert tool.launch_button.instate(["disabled"])
         app.get_directory()
         for variable in app.available.variables.values():
             variable.set(True)
@@ -159,11 +159,11 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
         assert tool.source_code.component("listbox").get(0, "end") == ("Action",)
         assert tool.target_code.getcurselection() == ("Movement",)
         select(tool.source_site, "Patient")
-        assert tool.launch_button["state"] == "disabled"
+        assert tool.launch_button.instate(["disabled"])
         assert "different sites" in tool.status["text"]
         select(tool.source_site, "Aidant")
         select(tool.source_code, "Gaze")
-        assert tool.launch_button["state"] == "normal"
+        assert tool.launch_button.instate(["!disabled"])
 
         tool.launch_button.invoke()
         show_error.assert_not_called()
@@ -184,7 +184,7 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
         tool.update_state({"files": ["one.cdx"], "data": {"one.cdx": {
             "Aidant": recordings[next(iter(recordings))]["Aidant"],
         }}})
-        assert tool.launch_button["state"] == "disabled"
+        assert tool.launch_button.instate(["disabled"])
         assert "requires two sites" in tool.status["text"]
     finally:
         app.destroy()

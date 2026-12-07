@@ -423,7 +423,7 @@ class _ConfirmKappa(Dialog):
     def buttonbox(self):
         buttons = ttk.Frame(self)
         buttons.pack(pady=8)
-        ttk.Button(buttons, text="Proceed", command=self.ok).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Proceed", command=self.ok, style="primary.TButton").pack(side="left", padx=4)
         ttk.Button(buttons, text="Cancel", command=self.cancel).pack(side="left", padx=4)
         self.bind("<Escape>", self.cancel)
 
@@ -446,25 +446,25 @@ class KappaTool:
         self.select_all_codes_var = tkinter.BooleanVar(value=False)
 
         self.tab = scrollable_page(parent.notebook.add("Kappa"))
-        doc_frame = tkinter.LabelFrame(self.tab, text="Kappa")
-        tkinter.Label(
-            doc_frame,
+        ttk.Label(
+            self.tab,
             text="Compute Cohen kappa between all selected file pairs.",
-        ).grid(sticky=tkinter.W)
-        doc_frame.grid(column=0, row=0, sticky=tkinter.W)
+        ).grid(column=0, row=0, sticky="w", pady=(2, 8))
 
-        select_frame = tkinter.LabelFrame(self.tab, text="Site and code")
-        select_frame.grid(column=0, row=1, sticky=tkinter.W)
+        select_frame = ttk.LabelFrame(self.tab, text="Site and code",
+                                      style="Section.TLabelframe", padding=8)
+        select_frame.grid(column=0, row=1, sticky="w", pady=(0, 8))
 
         self.site_choice = Pmw.ScrolledListBox(
             select_frame,
             items=[],
             labelpos="nw",
             label_text="Sites",
+            listbox_relief="flat", listbox_highlightthickness=1,
         )
         self.site_choice.configure(listbox_height=3, listbox_selectmode="multiple",
                                    listbox_exportselection=False)
-        self.site_choice.grid(column=0, row=0)
+        self.site_choice.grid(column=0, row=0, padx=(0, 8), sticky="ew")
         self.site_choice.component("listbox").bind(
             "<<ListboxSelect>>",
             self._on_site_selection_change,
@@ -475,10 +475,11 @@ class KappaTool:
             items=[],
             labelpos="nw",
             label_text="Codes",
+            listbox_relief="flat", listbox_highlightthickness=1,
         )
         self.code_choice.configure(listbox_height=3, listbox_selectmode="multiple",
                                    listbox_exportselection=False)
-        self.code_choice.grid(column=1, row=0)
+        self.code_choice.grid(column=1, row=0, sticky="ew")
         self.code_choice.component("listbox").bind(
             "<<ListboxSelect>>",
             self._on_code_selection_change,
@@ -490,7 +491,7 @@ class KappaTool:
             variable=self.select_all_sites_var,
             command=self.toggle_all_sites,
         )
-        site_all.grid(column=0, row=1, sticky=tkinter.W)
+        site_all.grid(column=0, row=1, sticky="w", pady=(5, 0))
 
         code_all = tkinter.Checkbutton(
             select_frame,
@@ -498,9 +499,9 @@ class KappaTool:
             variable=self.select_all_codes_var,
             command=self.toggle_all_codes,
         )
-        code_all.grid(column=1, row=1, sticky=tkinter.W)
+        code_all.grid(column=1, row=1, sticky="w", pady=(5, 0))
 
-        options = tkinter.Frame(self.tab)
+        options = ttk.Frame(self.tab)
         options.grid(column=0, row=2, sticky="w")
         self.time_aligned = tkinter.BooleanVar(value=False)
         self.tolerance = tkinter.StringVar(value="0")
@@ -508,19 +509,18 @@ class KappaTool:
             options, text="Use duration-weighted Kappa", variable=self.time_aligned,
             command=self._toggle_alignment)
         self.time_checkbox.grid(row=0, column=0, sticky="w")
-        tkinter.Label(options, text="Timestamp tolerance (ms)").grid(row=0, column=1)
+        ttk.Label(options, text="Timestamp tolerance (ms)").grid(row=0, column=1, padx=(10, 5))
         self.tolerance_entry = ttk.Entry(options, width=9, textvariable=self.tolerance,
                                          state="disabled")
         self.tolerance_entry.grid(row=0, column=2)
-        tkinter.Label(options, justify="left", wraplength=620,
-                      text="By default, Kappa counts observations with matching media intervals. "
-                           "Duration weighting compares shared recording time. Its tolerance "
-                           "can credit small differences between matching behaviour changes.").grid(
-                               row=1, column=0, columnspan=3, sticky="w")
+        ttk.Label(options, justify="left", wraplength=620,
+                  text="By default, Kappa counts observations with matching media intervals. "
+                       "Duration weighting compares shared recording time. Its tolerance "
+                       "can credit small differences between matching behaviour changes.").grid(
+                           row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
-        launch_but = tkinter.Button(self.tab, text="Compute kappa",
-                                    command=self.launch)
-        launch_but.grid(column=0, row=3, sticky=tkinter.W)
+        launch_but = ttk.Button(self.tab, text="Compute kappa", command=self.launch, style="primary.TButton")
+        launch_but.grid(column=0, row=3, sticky="w", pady=8)
 
         self.tab.columnconfigure(0, weight=1)
         self.tab.rowconfigure(4, weight=1)

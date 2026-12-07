@@ -6,8 +6,11 @@ See the [Python API reference](codedoc.rst) for the modules behind each app.
 
 ## Prerequisites
 
-- Install Git and Python 3.9 or newer with Tk support. Check the interpreter with
+- Install Git and Python 3.10 or newer with Tk support. Check the interpreter with
   `python --version` (use `python3` on Linux if that is your interpreter name).
+- Use Python 3.12 to reproduce the desktop release environment. On Linux, use
+  a Python distribution with a dynamically linked Tk module so that Matplotlib
+  and PyInstaller can load it. The project installs ttkbootstrap as a dependency.
 - On Windows, include Tcl/Tk when installing Python. For Encoder playback, use
   64-bit Python and install 64-bit VLC in its default location. In PowerShell,
   `Test-Path "C:\Program Files\VideoLAN\VLC\libvlc.dll"` should return `True`.
@@ -45,6 +48,11 @@ python -c "import scyseqtools.encoder.main; print('Encoder OK')"
 python -c "import scyseqtools.analyser.main; print('Analyser OK')"
 ```
 
+The Analyser's embedded graph viewer needs a ScySeq build with support for
+`ax` in the plot functions, `vector` in the colour-strip and barcode plots,
+and `seed` in the state-space plot. If you are testing a ScySeq release
+candidate, install its wheel in the Hatch environment before running the suite.
+
 Run the following app, test, and packaging commands inside the Hatch shell.
 Use `exit` to leave the environment.
 
@@ -60,6 +68,9 @@ Run the test suite from the repository root:
 ```sh
 python -m pytest tests
 ```
+
+On Linux without a graphical session, install Xvfb and run
+`xvfb-run -a python -m pytest tests` to exercise the Tk windows.
 
 ## Build and release desktop apps
 

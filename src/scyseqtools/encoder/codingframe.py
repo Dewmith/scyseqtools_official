@@ -14,6 +14,8 @@ import tkinter.simpledialog
 import tkinter.messagebox
 from tkinter.colorchooser import askcolor
 
+import ttkbootstrap as ttk
+
 from scyseqtools.encoder.config import load_encoder_config
 import scyseqtools.encoder.utils as U
 
@@ -45,8 +47,9 @@ class FrameworkFrame(tkinter.Frame):
         self._editor_traces = []
         self.configure(background=coding_bg,
                        borderwidth=border_width,
-                       padx=20, pady=20,
+                       padx=6, pady=6,
                        relief=relief)
+        self.columnconfigure(0, weight=1)
 
 #FIXME: Not sure this is the best place...
         self.application.container['code'] = definition
@@ -57,7 +60,7 @@ class FrameworkFrame(tkinter.Frame):
         self.period_display = tkinter.StringVar(value=str(period))
 
         self.spec_frame = SpecificationFrame(self)
-        self.spec_frame.grid(sticky=U.sticky_all)
+        self.spec_frame.grid(sticky=U.sticky_all, pady=(0, 6))
 
         self.coding_frame = CodingFrame(
             parent=self,
@@ -249,11 +252,10 @@ class FrameworkFrame(tkinter.Frame):
         self.spec_frame.start_but.configure(state=st)
 
 
-class CodingFrame(tkinter.LabelFrame):
+class CodingFrame(ttk.LabelFrame):
 
     def __init__(self, parent, encoding, disabled_bg, panel_max): # coding is a dict
-        tkinter.LabelFrame.__init__(self, parent)
-        self.configure(text='Codes', padx=10, pady=10)
+        super().__init__(parent, text='Codes', style='Section.TLabelframe', padding=8)
         self.parent = parent
         self.disabled_bg = disabled_bg
         self.panel_max = panel_max
@@ -277,9 +279,10 @@ class CodingFrame(tkinter.LabelFrame):
             row = no_col // self.panel_max
             panel.rowconfigure(row, weight=3)
             panel.columnconfigure(col, weight=1)
-            panel.grid(row=row, column=col, sticky=U.sticky_all)
+            panel.grid(row=row, column=col, sticky=U.sticky_all, padx=(0, 4), pady=(0, 4))
 
-        comment_frame = tkinter.LabelFrame(self, text='Comment: ')
+        comment_frame = ttk.LabelFrame(self, text='Comment: ', padding=4)
+        comment_frame.columnconfigure(0, weight=1)
         comment_row = (len(self.panels) - 1) // self.panel_max + 1
         comment_frame.grid(row=comment_row, column=0, columnspan=max(1, len(self.panels)),
                                             sticky=U.sticky_all)
@@ -290,19 +293,17 @@ class CodingFrame(tkinter.LabelFrame):
                                          width=60)
         self.comment_ent.grid(sticky=U.sticky_all)
 
-        self.record_but = tkinter.Button(self, text="Record",
-                                               height=2,
-                                               command=parent.record_state)
-        self.record_but.grid(column=self.panel_max+1, row=0, rowspan=2, sticky=U.sticky_all)
+        self.record_but = ttk.Button(self, text="Record", command=parent.record_state,
+                                     bootstyle='primary')
+        self.record_but.grid(column=self.panel_max+1, row=0, rowspan=2, padx=(4, 0),
+                             sticky='new')
 
-class Panel(tkinter.LabelFrame):
+class Panel(ttk.LabelFrame):
 
     def __init__(self, parent, name, codes, disabled_bg):
-        tkinter.LabelFrame.__init__(self, parent)
+        super().__init__(parent, text=name, padding=6)
         self.name = name
         self.disabled_bg = disabled_bg
-        self.configure(text=name, padx=10, pady=10, labelanchor='n')
-
         max_symbols = max([len(codes[k]) for k in codes.keys()])
         # nb_code = len(codes)
         code_names = list(codes.keys())
@@ -315,15 +316,16 @@ class Panel(tkinter.LabelFrame):
             self.coding[code_name] = {}
             self.coding[code_name]['var'] = tkinter.StringVar()
 
-            label = tkinter.Label(self, text=code_name, padx=10, pady=10)
-            label.grid(row=0, column=local_col, sticky=U.sticky_all)
+            label = ttk.Label(self, text=code_name, style='Section.TLabel', anchor='w')
+            label.grid(row=0, column=local_col, pady=(0, 4), sticky=U.sticky_all)
 
             symbols = codes[code_name]
-            self.coding[code_name]['buttons'] = [tkinter.Button(self, text=symbol,
+            self.coding[code_name]['buttons'] = [ttk.Button(self, text=symbol,
                    command=lambda s=self, n=code_name, kk=symbol: s.set_msg(kk,n))
                                                  for symbol in symbols]
             for nb_symbols, sbut in enumerate(self.coding[code_name]['buttons']):
-                sbut.grid(row=nb_symbols+1, column=local_col, sticky=U.sticky_all)
+                sbut.grid(row=nb_symbols+1, column=local_col, sticky=U.sticky_all,
+                          padx=(0, 4), pady=(0, 3))
 
 
             msg = tkinter.Entry(self, state=tkinter.DISABLED,
@@ -339,15 +341,13 @@ class Panel(tkinter.LabelFrame):
         """
         self.coding[code_name]['var'].set(symbol)
 
-class SpecificationFrame(tkinter.LabelFrame):
+class SpecificationFrame(ttk.LabelFrame):
 
     def __init__(self, parent):
 
         # self.parent = parent
-        tkinter.LabelFrame.__init__(self, parent)
+        super().__init__(parent, text='Specifications', style='Section.TLabelframe', padding=8)
         disabled_bg = parent.disabled_bg
-
-        self.configure(text='Specifications', padx=10, pady=10)
 
 
         # date in local format
@@ -408,7 +408,6 @@ class SpecificationFrame(tkinter.LabelFrame):
 
         # Start processing / coding / recording button...
 # FIXME: place this button in a better way.
-        self.start_but = tkinter.Button(self, text='Start\nprocessing',
-                                         # command=self.parent.start_processing)
-                                         command=parent.start_processing)
-        self.start_but.grid(row=0, column=5, rowspan=4, sticky=U.sticky_all)
+        self.start_but = ttk.Button(self, text='Start processing', command=parent.start_processing,
+                                    bootstyle='primary')
+        self.start_but.grid(row=0, column=7, rowspan=4, padx=(8, 0), sticky='ne')

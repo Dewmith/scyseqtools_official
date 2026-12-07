@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 import tkinter
-import tkinter.font
 import tkinter.filedialog
 import tkinter.messagebox
 from tkinter.colorchooser import askcolor
-from tkinter import ttk
+
+import ttkbootstrap as ttk
 
 from scyseqtools.encoder.config import load_encoder_config
 from scyseqtools.encoder.project import (
@@ -98,8 +98,8 @@ class InfoFrame(tkinter.LabelFrame):
         relief = config['infoframe']['relief']
         disabled_bg = config['infoframe']['disabled_bg']
         filename_width = config['infoframe'].getint('filename_width')
-        self.configure(background=info_bg, borderwidth=bd, padx=20, pady=20,
-                       relief=relief, text='Information: ', font=(tkinter.font.BOLD,))
+        self.configure(background=info_bg, borderwidth=bd, padx=12, pady=10,
+                       relief=relief, text='Information: ', font='TkHeadingFont')
 
         self.grid_columnconfigure(1, weight=1)
 
@@ -137,10 +137,10 @@ class InfoFrame(tkinter.LabelFrame):
                                         state=tkinter.DISABLED,
                                         width=filename_width,
                                         disabledbackground=disabled_bg)
-        media_msg.grid(row=2, column=1, sticky=U.sticky_all)
-        self.media_load = tkinter.Button(self, text='Load', state=states[0],
-                                         command=self.ask_media)
-        self.media_load.grid(row=2, column=2, sticky=tkinter.W)
+        media_msg.grid(row=2, column=1, sticky=U.sticky_all, pady=2)
+        self.media_load = ttk.Button(self, text='Load', state=states[0], command=self.ask_media,
+                                     bootstyle='primary outline')
+        self.media_load.grid(row=2, column=2, padx=(6, 0), pady=2, sticky='ew')
 
         # Code File
         self.code_label = tkinter.Label(self, text='Code file: ',
@@ -151,11 +151,10 @@ class InfoFrame(tkinter.LabelFrame):
                                        state=tkinter.DISABLED,
                                        width=filename_width,
                                        disabledbackground=disabled_bg)
-        code_msg.grid(row=3, column=1, sticky=U.sticky_all)
-        self.code_load = tkinter.Button(self, text='Load',
-                                        state=states[1],
-                                        command=self.ask_code)
-        self.code_load.grid(row=3, column=2, sticky=tkinter.W)
+        code_msg.grid(row=3, column=1, sticky=U.sticky_all, pady=2)
+        self.code_load = ttk.Button(self, text='Load', state=states[1], command=self.ask_code,
+                                    bootstyle='primary outline')
+        self.code_load.grid(row=3, column=2, padx=(6, 0), pady=2, sticky='ew')
 
         # Data File
         self.data_label = tkinter.Label(self, text='Data file: ',
@@ -165,11 +164,10 @@ class InfoFrame(tkinter.LabelFrame):
                                        state=tkinter.DISABLED,
                                        width=filename_width,
                                        disabledbackground=disabled_bg)
-        data_msg.grid(row=4, column=1, sticky=U.sticky_all)
-        self.data_load = tkinter.Button(self, text='Load',
-                                        state=states[2],
-                                        command=self.ask_data)
-        self.data_load.grid(row=4, column=2, sticky=tkinter.W)
+        data_msg.grid(row=4, column=1, sticky=U.sticky_all, pady=2)
+        self.data_load = ttk.Button(self, text='Load', state=states[2], command=self.ask_data,
+                                    bootstyle='primary outline')
+        self.data_load.grid(row=4, column=2, padx=(6, 0), pady=2, sticky='ew')
         self.save_as_button = ttk.Button(self, text="Save As…", state="disabled", command=self.save_as)
         self.save_as_button.grid(row=4, column=3, padx=(4, 0), sticky="w")
 
@@ -178,7 +176,7 @@ class InfoFrame(tkinter.LabelFrame):
             self, text="Detach windows", variable=self.detach_windows,
             command=parent.switch_session_layout, background=info_bg,
         )
-        self.detach_check.grid(row=5, column=0, columnspan=3, sticky="w")
+        self.detach_check.grid(row=5, column=0, columnspan=3, pady=(6, 0), sticky="w")
 
 # Interface elements
         self.elements = [self, self.directory_label, self.media_label, self.data_label, self.code_label, self.directory_msg]

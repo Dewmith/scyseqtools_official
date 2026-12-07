@@ -38,7 +38,7 @@ def release_results(panels, parent, action):
 
 class ResultPanel(ttk.LabelFrame):
     def __init__(self, master):
-        super().__init__(master, text="Latest result", padding=5)
+        super().__init__(master, text="Latest result", style="Section.TLabelframe", padding=8)
         self.result = None
         self.folder = None
         self.report_path = None
@@ -49,15 +49,15 @@ class ResultPanel(ttk.LabelFrame):
         self.summary.grid(row=0, column=0, sticky="w")
         self.bind("<Configure>", lambda e: self.summary.configure(wraplength=max(200, e.width - 22)))
         self.stream = ttk.Combobox(self, state="readonly", width=35)
-        self.stream.grid(row=1, column=0, sticky="w")
+        self.stream.grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.stream.bind("<<ComboboxSelected>>", lambda e: self._select_detail())
         self.nav = ttk.Frame(self)
-        self.nav.grid(row=2, column=0, sticky="w")
+        self.nav.grid(row=2, column=0, sticky="w", pady=(4, 3))
         for label, command in (("Earlier", lambda: self._navigate(1, -1)),
                                ("Zoom in", lambda: self._navigate(Decimal("0.5"), 0)),
                                ("Zoom out", lambda: self._navigate(2, 0)),
                                ("Later", lambda: self._navigate(1, 1))):
-            ttk.Button(self.nav, text=label, command=command).pack(side="left")
+            ttk.Button(self.nav, text=label, command=command).pack(side="left", padx=(0, 3))
 
         self.canvas = tk.Canvas(self, width=520, height=165, background="white",
                                 highlightthickness=0, takefocus=True)
@@ -70,19 +70,19 @@ class ResultPanel(ttk.LabelFrame):
         for key, direction in (("<Left>", -1), ("<Right>", 1)):
             self.canvas.bind(key, lambda e, d=direction: self._navigate(1, d) if self.window else None)
         self.tree = ttk.Treeview(self, show="headings", selectmode="browse", height=3)
-        self.tree.grid(row=5, column=0, sticky="ew")
+        self.tree.grid(row=5, column=0, sticky="ew", pady=(4, 0))
         self._scrollbars(self.tree, 5)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._select_row())
         actions = ttk.Frame(self)
-        actions.grid(row=7, column=0, sticky="w")
+        actions.grid(row=7, column=0, sticky="w", pady=(6, 0))
         self.status = ttk.Label(actions)
         self.status.pack(side="left", padx=4)
-        self.export_button = ttk.Button(actions, text="Export", command=self.export)
-        self.export_button.pack(side="left")
+        self.export_button = ttk.Button(actions, text="Export", command=self.export, style="primary.TButton")
+        self.export_button.pack(side="left", padx=(0, 4))
         self.open_report = ttk.Button(actions, text="Open report", command=lambda: self._open(False))
         self.open_folder = ttk.Button(actions, text="Open output folder", command=lambda: self._open(True))
         for button in (self.open_report, self.open_folder):
-            button.pack(side="left")
+            button.pack(side="left", padx=(0, 4))
 
     def _scrollbars(self, widget, row):
         horizontal = ttk.Scrollbar(self, orient="horizontal", command=widget.xview)

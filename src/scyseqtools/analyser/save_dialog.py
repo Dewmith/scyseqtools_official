@@ -4,7 +4,7 @@ from collections import Counter
 from functools import partial
 import stat
 import tkinter as tk
-from tkinter import font, simpledialog
+from tkinter import font, simpledialog, ttk
 
 from scyseqtools.analyser.output_files import SaveDestination, output_path
 
@@ -60,9 +60,8 @@ def resolve_destinations(parent, groups):
 
 
 class _SaveConflictDialog(simpledialog.Dialog):
-    background = "#dedede"
-
     def __init__(self, parent, conflicts, existing, replace, rename):
+        self.background = ttk.Style(parent).lookup("TFrame", "background") or parent.cget("background")
         self.conflicts = conflicts
         self.existing = existing
         self.replacements = replace

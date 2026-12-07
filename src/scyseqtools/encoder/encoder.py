@@ -11,7 +11,7 @@ from pathlib import Path
 #import time
 
 import tkinter
-from tkinter import filedialog, ttk
+from tkinter import filedialog
 import tkinter.messagebox
 import tkinter.simpledialog
 
@@ -19,6 +19,9 @@ import tkinter.simpledialog
 
 # from datetime import datetime # datetime.now().strftime('%c')
 
+import ttkbootstrap as ttk
+
+from scyseqtools.appearance import ApplicationWindow
 from scyseqtools.applicationmenu import ApplicationMenu
 import scyseqtools.encoder.utils as U
 from scyseqtools.encoder.infoframe import InfoFrame
@@ -43,14 +46,13 @@ __author__ = 'L. Pezard'
 __licence__ = 'GPL'
 
 
-class Application(tkinter.Tk):
+class Application(ApplicationWindow):
     """
     Main ScySeqTools application class
     """
     def __init__(self):
         prepare_video_display()
-        tkinter.Tk.__init__(self)
-        self.title("scyseqtools")
+        super().__init__()
         self.resizable(tkinter.TRUE, tkinter.TRUE)
         # Menu
         self.menu = ApplicationMenu(master=self)
@@ -400,8 +402,7 @@ class Application(tkinter.Tk):
                 anchor="nw", justify="left", height=2,
             )
             save_status_label.grid(row=0, column=0, columnspan=2, sticky="w")
-            self.framework.grid(row=1, column=0, sticky=U.sticky_all,
-                                padx=20, pady=(4, 20))
+            self.framework.grid(row=1, column=0, sticky=U.sticky_all, padx=6, pady=(4, 0))
             self._history_window = self._session_panel("Code History", row=1, column=2, rowspan=3)
             self.code_history = CodeHistoryPanel(self._history_window, self.goto_recorded_step)
             self.code_history.set_framework(self.framework.encoding)
@@ -464,7 +465,7 @@ class Application(tkinter.Tk):
 
     def __make_coding_workspace(self):
         """
-        Create the lower yellow area that holds coding widgets.
+        Create the lower panel that holds the coding widgets.
         """
         config = load_encoder_config(
             self.cwd, required_sections=("codingframework",)
@@ -475,11 +476,11 @@ class Application(tkinter.Tk):
         self.coding_workspace.configure(
             background=coding_config["background"],
             borderwidth=coding_config.getint("borderwidth"),
-            padx=20,
-            pady=4,
+            padx=12,
+            pady=8,
             relief=coding_config["relief"],
             text='Coding framework: ',
-            font=('bold',),
+            font="TkHeadingFont",
         )
         self.coding_workspace.grid(row=1, column=0, sticky="nsew")
         self.coding_workspace.grid_columnconfigure(0, weight=1)

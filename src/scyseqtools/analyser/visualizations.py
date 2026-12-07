@@ -3,7 +3,9 @@
 from inspect import signature
 from pathlib import Path
 import re
-from tkinter import TclError, messagebox, ttk
+from tkinter import TclError, messagebox
+
+import ttkbootstrap as ttk
 
 from matplotlib.figure import Figure
 from matplotlib.text import Text
@@ -133,7 +135,7 @@ def set_choices(selector, values):
 
 class TrackSelector(ttk.LabelFrame):
     def __init__(self, parent, text, on_change):
-        super().__init__(parent, text=text, padding=6)
+        super().__init__(parent, text=text, style="Section.TLabelframe", padding=8)
         self.data = {}
         self.on_change = on_change
         self.columnconfigure(0, weight=1)
@@ -189,7 +191,8 @@ class VisualizationsTool:
         self.first.grid(row=2, column=0, sticky="ew")
         self.second = TrackSelector(controls, "Track 2", self._update_button)
         self.second.grid(row=3, column=0, sticky="ew", pady=(5, 0))
-        self.view_button = ttk.Button(controls, text="View graph", command=self.show_graph)
+        self.view_button = ttk.Button(controls, text="View graph", command=self.show_graph,
+                                      bootstyle="primary")
         self.view_button.grid(row=4, column=0, pady=(8, 0), sticky="w")
         self._update_graph_type()
 

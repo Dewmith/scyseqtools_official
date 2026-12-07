@@ -4,6 +4,8 @@ Module to deal with parameters
 import re
 import tkinter
 
+import ttkbootstrap as ttk
+
 import scyseqtools.analyser.utils as U
 from scyseqtools.analyser import symbolix
 
@@ -22,11 +24,11 @@ class Parameter():
         # mframe = method.tab
         self.method = method
         mframe = self.method.tab
-        self.frame = tkinter.LabelFrame(mframe, text=self.name)
+        self.frame = ttk.LabelFrame(mframe, text=self.name, style="Section.TLabelframe", padding=8)
         pframe = self.frame
-        description = tkinter.LabelFrame(pframe, text='Description')
+        description = ttk.LabelFrame(pframe, text='Description', padding=4)
 
-        tkinter.Label(description,
+        ttk.Label(description,
                 text=' '.join(['Type:', str(annotation)])).grid()
 
 #        tkinter.Label(description,
@@ -40,9 +42,9 @@ class Parameter():
             self.tk = InputSequence(pframe, variable=self.value)
         else:
             self.value = tkinter.StringVar()
-            self.tk = tkinter.Entry(pframe, textvariable=self.value)
+            self.tk = ttk.Entry(pframe, textvariable=self.value)
 
-        self.tk.grid()
+        self.tk.grid(sticky="w", pady=(4, 0))
         self.gdata = {}
         self.gfiles = []
 
@@ -165,7 +167,7 @@ class InputSequence(tkinter.Frame):
         c_lb, c_choice = U.listbox(self, 'Code', self.codelist, multiple=False)
         c_lb.grid(column=2, row=0)
 
-        site_but = tkinter.Button(self, text='Select', command=set_code)
+        site_but = ttk.Button(self, text='Select', command=set_code, bootstyle='primary outline')
         site_but.grid(column=1, row=1)
 
         # this is the trick to get access to the listboxes

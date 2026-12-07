@@ -10,6 +10,7 @@ from scyseqtools.analyser.symbolix import Symbolix
 from scyseqtools.analyser.statistics import StatisticsTool
 from scyseqtools.analyser.resultpanel import release_results
 from scyseqtools.analyser.visualizations import VisualizationsTool
+from scyseqtools.appearance import ApplicationWindow
 from scyseqtools.applicationmenu import ApplicationMenu
 
 import os
@@ -22,9 +23,10 @@ import stat
 import tkinter
 import tkinter.filedialog
 import tkinter.messagebox
-from tkinter import ttk
+from tkinter.ttk import Style
 
 import Pmw
+import ttkbootstrap as ttk
 
 # sys.path.append('/home/zarpe/scikits-symbolic/symbolic')
 from scyseq import io as IO
@@ -142,14 +144,14 @@ def _append_unique(current, additions):
     return outfiles
 
 
-class CheckboxFileList(tkinter.LabelFrame):
+class CheckboxFileList(ttk.LabelFrame):
     """
     A scrollable list of files, optionally grouped by their parent folders.
     """
 
     def __init__(self, master, label_text, width=320, height=200, on_preview=None,
                  show_folders=False):
-        tkinter.LabelFrame.__init__(self, master, text=label_text)
+        super().__init__(master, text=label_text, padding=4, style="Section.TLabelframe")
 
         self.show_folders = show_folders
         self.items = []
@@ -158,17 +160,16 @@ class CheckboxFileList(tkinter.LabelFrame):
         self.checkboxes = {}
         self.on_preview = on_preview
         self.highlighted = None
-        style = ttk.Style(self)
+        style = Style(self)
+        self._file_fg = style.lookup('TLabel', 'foreground') or '#202020'
         self._highlight_bg = style.lookup('Treeview', 'background', ('selected',)) or '#d6e6fa'
         self._highlight_fg = style.lookup('Treeview', 'foreground', ('selected',)) or '#202020'
 
         self.canvas = tkinter.Canvas(self, width=width, height=height,
                                      borderwidth=0, highlightthickness=0)
         self.frame = tkinter.Frame(self.canvas)
-        self.yscroll = tkinter.Scrollbar(self, orient=tkinter.VERTICAL,
-                                         command=self.canvas.yview)
-        self.xscroll = tkinter.Scrollbar(self, orient=tkinter.HORIZONTAL,
-                                         command=self.canvas.xview)
+        self.yscroll = ttk.Scrollbar(self, orient=tkinter.VERTICAL, command=self.canvas.yview)
+        self.xscroll = ttk.Scrollbar(self, orient=tkinter.HORIZONTAL, command=self.canvas.xview)
 
         self.canvas.configure(yscrollcommand=self.yscroll.set,
                               xscrollcommand=self.xscroll.set)
@@ -234,14 +235,14 @@ class CheckboxFileList(tkinter.LabelFrame):
         branch.grid_columnconfigure(0, weight=1)
 
         header = tkinter.Frame(branch)
-        header.grid(row=0, column=0, sticky='ew')
+        header.grid(row=0, column=0, sticky='ew', pady=(2, 0))
         children = tkinter.Frame(branch)
         children.grid(row=1, column=0, sticky='ew', padx=(18, 0))
         arrow = tkinter.Button(header, text='▾', width=2, relief='flat', borderwidth=0,
                                padx=0, pady=0, takefocus=True,
                                command=lambda: self._toggle_folder(arrow, children))
         arrow.pack(side='left')
-        label = tkinter.Label(header, text=name, anchor='w', cursor='hand2')
+        label = tkinter.Label(header, text=name, anchor='w', cursor='hand2', font='TkHeadingFont')
         label.pack(side='left')
         arrow.bind('<Return>', lambda event: self._toggle_folder(arrow, children))
         arrow.bind('<FocusIn>', lambda event: self._reveal_row(header))
@@ -269,7 +270,7 @@ class CheckboxFileList(tkinter.LabelFrame):
         checkbutton.grid(row=0, column=0, sticky='w')
         name = tkinter.Label(line, text=label, anchor='w', takefocus=True, cursor='hand2',
                              highlightthickness=1, padx=2)
-        name.grid(row=0, column=1, sticky='ew')
+        name.grid(row=0, column=1, sticky='ew', ipady=2)
         for event_name in ('<Button-1>', '<Return>', '<space>'):
             name.bind(event_name, lambda event: self._activate(event, filename))
         for widget in (line, name, checkbutton):
@@ -299,7 +300,7 @@ class CheckboxFileList(tkinter.LabelFrame):
     def highlight(self, filename):
         previous = self.names.get(self.highlighted)
         if previous is not None:
-            previous.configure(background=self.frame.cget('background'), foreground='black')
+            previous.configure(background=self.frame.cget('background'), foreground=self._file_fg)
         self.highlighted = filename if filename in self.names else None
         if self.highlighted is not None:
             self.names[filename].configure(background=self._highlight_bg, foreground=self._highlight_fg)
@@ -321,17 +322,15 @@ class CheckboxFileList(tkinter.LabelFrame):
             variable.set(False)
 
 
-class Application(tkinter.Tk):
+class Application(ApplicationWindow):
     """
     The main frame for the analyzer application
     """
 
     def __init__(self):
-#       Create and pack the NoteBook.
-        tkinter.Tk.__init__(self)
+        super().__init__()
         self.protocol("WM_DELETE_WINDOW", self.request_exit)
         Pmw.initialise(self)
-        self.title("scyseqtools")
         self.menu = ApplicationMenu(master=self)
         self.configure(menu=self.menu)
 
@@ -348,30 +347,35 @@ class Application(tkinter.Tk):
         self._preview_filename = None
         self._preview_path = None
 
-        self.notebook = Pmw.NoteBook(self)
-        self.notebook.pack(fill = 'both', expand = 1, padx = 10, pady = 10)
+        colors = self.style.colors
+        self.notebook = Pmw.NoteBook(
+            self, borderwidth=0, pagemargin=8, hull_background=colors.bg,
+            Page_background=colors.bg, Tab_background=colors.bg, Tab_foreground=colors.fg,
+            Tab_activebackground=colors.active, Tab_activeforeground=colors.fg,
+            Tab_highlightthickness=1, Tab_highlightcolor=colors.primary,
+            Tab_padx=6, Tab_pady=5, raisecommand=self._style_selected_tab,
+        )
+        self.notebook.pack(fill='both', expand=True, padx=10, pady=10)
         # Add the "Configuration" page to the notebook.
         config_frame = self.notebook.add('Configuration')
         config_frame.grid_columnconfigure(1, weight=1)
         config_frame.grid_rowconfigure(2, weight=1)
         self.notebook.tab('Configuration').focus_set()
 
-        dir_lab = tkinter.Label(config_frame, text='Project directory')
-        dir_ent = tkinter.Entry(config_frame, textvariable=self.ddir,
-                                    state=tkinter.NORMAL,
-                                    disabledbackground='white',
-                                    width=50)
-        self.dir_but = tkinter.Button(config_frame, text='Choose project directory',
-                                     command=self.get_directory)
-        dir_lab.grid(column=0, row=1)
-        dir_ent.grid(column=1, row=1, sticky='ew')
-        self.dir_but.grid(column=2, row=1)
+        dir_lab = ttk.Label(config_frame, text='Project directory', style='Section.TLabel')
+        dir_ent = ttk.Entry(config_frame, textvariable=self.ddir, width=50)
+        self.dir_but = ttk.Button(config_frame, text='Choose project directory',
+                                  command=self.get_directory, bootstyle='primary outline')
+        dir_lab.grid(column=0, row=1, padx=(0, 8), pady=(2, 10), sticky='w')
+        dir_ent.grid(column=1, row=1, pady=(2, 10), sticky='ew')
+        self.dir_but.grid(column=2, row=1, padx=(8, 0), pady=(2, 10), sticky='ew')
 
         self.file_panes = tkinter.PanedWindow(config_frame, orient='horizontal', borderwidth=0,
-                                              sashwidth=8, showhandle=True, sashrelief='raised')
+                                              sashwidth=8, showhandle=True, sashrelief='flat',
+                                              background=colors.bg)
         self.file_panes.grid(row=2, column=0, columnspan=3, sticky='nsew')
-        grp = Pmw.Group(self.file_panes, tag_text='Files')
-        lists = grp.interior()
+        lists = ttk.LabelFrame(self.file_panes, text='Files', padding=6,
+                               style='Section.TLabelframe')
         lists.grid_columnconfigure(0, weight=1, uniform='file_lists')
         lists.grid_columnconfigure(1, weight=1, uniform='file_lists')
         lists.grid_rowconfigure(0, weight=1)
@@ -382,8 +386,8 @@ class Application(tkinter.Tk):
                                           show_folders=True)
         self.available.grid(row=0, column=0, sticky='nsew', padx=(0, 3))
 
-        self.file_but = tkinter.Button(lists, text="Load checked files",
-                                       command=self.load_file)
+        self.file_but = ttk.Button(lists, text="Load checked files", command=self.load_file,
+                                   bootstyle='primary')
         self.file_but.grid(row=1, column=0, sticky='w', pady=(4, 0))
 
         self.selected = CheckboxFileList(lists,
@@ -391,17 +395,17 @@ class Application(tkinter.Tk):
                                          width=230, height=300, on_preview=self._preview_file)
         self.selected.grid(row=0, column=1, sticky='nsew', padx=(3, 0))
 
-        self.remove_but = tkinter.Button(lists, text='Remove selected',
-                                         command=self.remove_selected_files)
+        self.remove_but = ttk.Button(lists, text='Remove selected',
+                                     command=self.remove_selected_files)
         self.remove_but.grid(row=1, column=1, sticky='w', pady=(4, 0))
 
         self.file_preview = FilePreview(self.file_panes)
-        self.file_panes.add(grp, minsize=260, stretch='always')
+        self.file_panes.add(lists, minsize=260, stretch='always')
         self.file_panes.add(self.file_preview, minsize=275, stretch='always')
         self.ddir.trace_add('write', self._preview_directory_changed)
 
-        quit_but = tkinter.Button(config_frame, text='Quit', command=self.request_exit)
-        quit_but.grid(column=0, row=4)
+        quit_but = ttk.Button(config_frame, text='Quit', command=self.request_exit)
+        quit_but.grid(column=0, row=4, pady=(8, 0), sticky='w')
 
         self.visualizations_tool = VisualizationsTool(self)
         self.kappa_tool = KappaTool(self)
@@ -415,6 +419,15 @@ class Application(tkinter.Tk):
             else:
                 self.methods.append(Method(name, method, self))
         self._set_startup_window_size()
+
+    def _style_selected_tab(self, selected):
+        colors = self.style.colors
+        for name in self.notebook.pagenames():
+            self.notebook.tab(name).configure(
+                background=colors.selectbg if name == selected else colors.bg,
+                foreground=colors.selectfg if name == selected else colors.fg,
+                highlightbackground=colors.bg,
+            )
 
     def request_exit(self):
         panels = [self.kappa_tool.panel, self.statistics_tool.panel]

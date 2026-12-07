@@ -15,6 +15,7 @@ tk_binaries = [(str(path), ".") for pattern in ("libtcl[0-9]*.so", "libtk[0-9]*.
                for path in python_lib.glob(pattern)]
 
 hiddenimports = [
+    "PIL._tkinter_finder",
     "Pmw",
     "numpy",
     "scyseq",

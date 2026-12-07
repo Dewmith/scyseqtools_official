@@ -8,7 +8,7 @@ name = "scyseqtools"
 dynamic = ["version"]
 description = "ScySeqTools provides encoder and analyser applications using the Scyseq symbolic sequence analysis library"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 classifiers = [
   "Operating System :: Microsoft :: Windows",
@@ -22,7 +22,8 @@ dependencies = [
   "numpy",
   "Pmw",
   "pymediainfo",
-  "platformdirs"
+  "platformdirs",
+  "ttkbootstrap==2.2.7"
 ]
 
 [project.urls]

@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
@@ -10,17 +11,21 @@ src_dir = repo_root / "src"
 
 pymediainfo_datas = collect_data_files("pymediainfo")
 pymediainfo_binaries = collect_dynamic_libs("pymediainfo")
+# Standalone Python distributions can keep Tcl/Tk outside the system linker paths.
+python_lib = Path(sys.base_prefix) / "lib"
+tk_binaries = [(str(path), ".") for pattern in ("libtcl[0-9]*.so", "libtk[0-9]*.so")
+               for path in python_lib.glob(pattern)]
 
 
 a = Analysis(
     [str(src_dir / "scyseqtools" / "encoder" / "main.py")],
     pathex=[str(src_dir)],
-    binaries=pymediainfo_binaries,
+    binaries=pymediainfo_binaries + tk_binaries,
     datas=[
         (str(src_dir / "scyseqtools" / "encoder" / "config.ini"), "scyseqtools/encoder"),
         *pymediainfo_datas,
     ],
-    hiddenimports=["platformdirs", "pymediainfo", "vlc"],
+    hiddenimports=["platformdirs", "pymediainfo", "vlc", "PIL._tkinter_finder"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

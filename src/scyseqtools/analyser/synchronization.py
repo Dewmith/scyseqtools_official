@@ -12,6 +12,7 @@ import tkinter.filedialog
 import tkinter.messagebox
 
 import Pmw
+import ttkbootstrap as ttk
 
 from scyseq.information import mutual_information
 from scyseq.recurrence import mcr, synchronization_likelihood
@@ -129,37 +130,33 @@ class SynchronizationTool:
         self.codes_by_site = {}
 
         self.tab = parent.notebook.add("Synchronization")
-        doc_frame = tkinter.LabelFrame(
+        ttk.Label(
             self.tab,
-            text="Synchronization likelihood and direction",
-        )
-        tkinter.Label(
-            doc_frame,
             text="Compute synchronization likelihood, mutual information, "
                  "and direction for a source-target pair.",
-        ).grid(sticky=tkinter.W)
-        doc_frame.grid(column=0, row=0, sticky=tkinter.W)
+        ).grid(column=0, row=0, sticky="w", pady=(2, 8))
 
-        select_frame = tkinter.Frame(self.tab)
+        select_frame = ttk.Frame(self.tab)
         select_frame.grid(column=0, row=1, sticky=tkinter.W)
 
         self.source_site, self.source_code = self._add_track_selector(select_frame, "Source", 0)
         self.target_site, self.target_code = self._add_track_selector(select_frame, "Target", 1)
 
-        self.status = tkinter.Label(self.tab)
-        self.status.grid(column=0, row=2, sticky=tkinter.W)
-        self.launch_button = tkinter.Button(
-            self.tab, text="Compute synchronization", command=self.launch,
+        self.status = ttk.Label(self.tab)
+        self.status.grid(column=0, row=2, sticky="w", pady=(6, 0))
+        self.launch_button = ttk.Button(
+            self.tab, text="Compute synchronization", command=self.launch, bootstyle="primary",
         )
-        self.launch_button.grid(column=0, row=3, sticky=tkinter.W)
+        self.launch_button.grid(column=0, row=3, sticky="w", pady=(6, 0))
         self._update_launch_state()
 
     def _add_track_selector(self, parent, role, column):
-        panel = tkinter.LabelFrame(parent, text=role, padx=4, pady=4)
-        panel.grid(column=column, row=0, padx=3, sticky=tkinter.NW)
+        panel = ttk.LabelFrame(parent, text=role, style="Section.TLabelframe", padding=8)
+        panel.grid(column=column, row=0, padx=(0, 8), sticky="nw")
         site, code = (
             Pmw.ScrolledListBox(panel, labelpos="nw", label_text=label, items=[],
                                listbox_height=4, listbox_width=17,
+                               listbox_relief="flat", listbox_highlightthickness=1,
                                listbox_selectmode="browse", listbox_exportselection=False)
             for label in ("Site", "Code")
         )

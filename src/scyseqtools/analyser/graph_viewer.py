@@ -2,7 +2,9 @@
 
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
+
+import ttkbootstrap as ttk
 
 from matplotlib import rc_context
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
@@ -58,7 +60,7 @@ class GraphViewer(tk.Toplevel):
             self.canvas = FigureCanvasTkAgg(figure, master=self)
             toolbar = _GraphToolbar(self.canvas, controls, pack_toolbar=False)
             toolbar.pack(side="left", fill="x", expand=True)
-            ttk.Button(controls, text="Export SVG", command=self.export).pack(side="right")
+            ttk.Button(controls, text="Export SVG", command=self.export, bootstyle="primary").pack(side="right")
             self.canvas.get_tk_widget().pack(fill="both", expand=True)
             self.canvas.draw()
         except Exception:

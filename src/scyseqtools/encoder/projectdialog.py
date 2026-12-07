@@ -2,7 +2,9 @@
 
 from copy import deepcopy
 import json
-from tkinter import Listbox, filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog
+
+import ttkbootstrap as ttk
 
 from scyseqtools.encoder.project import (
     JOD_FILETYPES, Selection, folder_id, next_id, validate_descriptor,
@@ -11,7 +13,7 @@ from scyseqtools.encoder.project import (
 
 class ProjectSelectors(ttk.LabelFrame):
     def __init__(self, parent, project, selection, *, raters=True, on_change=None):
-        super().__init__(parent, text="Project session", padding=5)
+        super().__init__(parent, text="Project session", style="Section.TLabelframe", padding=8)
         self.project = project
         self.on_change = on_change
         self.boxes = {}
@@ -75,7 +77,7 @@ class LegacyRaterDialog(simpledialog.Dialog):
 
     def body(self, parent):
         ttk.Label(parent, text=f"Select the folder to reuse for {self.rater_name}.").pack(anchor="w")
-        self.folders = Listbox(parent, width=65, height=min(6, len(self.candidates)), exportselection=False)
+        self.folders = ttk.Listbox(parent, width=65, height=min(6, len(self.candidates)), exportselection=False)
         self.folders.pack(fill="x", pady=5)
         for candidate in self.candidates:
             ids = f" ({', '.join(sorted(candidate.ids))})" if candidate.ids else ""
@@ -165,7 +167,7 @@ class ProjectDetails(simpledialog.Dialog):
         self.description = self._field(parent, 2, "Description", self.spec.get("description", ""))
         ttk.Button(parent, text="Copy from codebook…", command=self._copy_description).grid(
             row=3, column=1, sticky="w", padx=5, pady=(0, 4))
-        panel = ttk.LabelFrame(parent, text="Folder mappings", padding=5)
+        panel = ttk.LabelFrame(parent, text="Folder mappings", style="Section.TLabelframe", padding=8)
         panel.grid(row=4, column=0, columnspan=2, padx=5, pady=5, sticky="ew")
         self.tree = ttk.Treeview(panel, columns=("folder",), height=8, selectmode="browse")
         self.tree.heading("#0", text="Mapping and ID")
@@ -197,7 +199,7 @@ class ProjectDetails(simpledialog.Dialog):
 
     def buttonbox(self):
         box = ttk.Frame(self, padding=5)
-        ttk.Button(box, text="Save Project", command=self.ok).pack(side="left", padx=4)
+        ttk.Button(box, text="Save Project", command=self.ok, bootstyle="primary").pack(side="left", padx=4)
         ttk.Button(box, text="Cancel", command=self.cancel).pack(side="left", padx=4)
         self.bind("<Return>", self.ok)
         self.bind("<Escape>", self.cancel)

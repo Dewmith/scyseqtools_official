@@ -294,7 +294,7 @@ class PreviewTimeline(ttk.LabelFrame):
 
 class FilePreview(ttk.LabelFrame):
     def __init__(self, parent):
-        super().__init__(parent, text="File preview", padding=3)
+        super().__init__(parent, text="File preview", style="Section.TLabelframe", padding=6)
         self._reader = PreviewReader()
         self._token = 0
         self._poll_job = self._fit_job = None
@@ -313,7 +313,7 @@ class FilePreview(ttk.LabelFrame):
         outer_scroll = ttk.Scrollbar(self, orient="vertical", command=self._viewport.yview)
         outer_scroll.grid(row=0, column=1, sticky="ns")
         self._viewport.configure(yscrollcommand=outer_scroll.set)
-        self._content = ttk.Frame(self._viewport, padding=3)
+        self._content = ttk.Frame(self._viewport, padding=(4, 4, 8, 4))
         self._window = self._viewport.create_window(0, 0, window=self._content, anchor="nw")
         self._viewport.bind("<Configure>", self._schedule_fit)
         self._content.columnconfigure(0, weight=1)

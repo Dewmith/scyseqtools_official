@@ -1,7 +1,9 @@
 """Label frequencies for one site and code across the loaded recordings."""
 
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import messagebox
+
+import ttkbootstrap as ttk
 
 from scyseqtools.analyser.kappa import common_codes_by_site
 from scyseqtools.analyser.symbolix import statistics_result
@@ -25,7 +27,8 @@ class StatisticsTool:
         self.site.grid(row=1, column=0)
         self.code.grid(row=1, column=1)
         self.site.bind("<<ComboboxSelected>>", lambda e: self._update_codes())
-        ttk.Button(controls, text="Compute statistics", command=self.launch).grid(row=1, column=2)
+        ttk.Button(controls, text="Compute statistics", command=self.launch, bootstyle="primary").grid(
+            row=1, column=2, padx=(4, 0))
         self.panel = ResultPanel(body)
         self.panel.grid(row=1, column=0, sticky="nsew")
         self.panel.grid_remove()

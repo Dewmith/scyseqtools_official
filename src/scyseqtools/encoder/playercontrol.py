@@ -9,6 +9,8 @@ import tkinter
 import tkinter.messagebox
 from tkinter.colorchooser import askcolor
 
+import ttkbootstrap as ttk
+
 from scyseqtools.encoder.config import load_encoder_config
 from scyseqtools.encoder.playerbackends import (
     configured_backend_name,
@@ -79,47 +81,42 @@ class PlayerControl(tkinter.LabelFrame):
         backend_name = configured_backend_name(player_config)
         tkinter.LabelFrame.__init__(self, parent)
 
-        self.configure(background=ctrl_bg, borderwidth=border_width, padx=20, pady=20,
-                                relief=relief, text='Control: ', font=('bold',))
+        self.configure(background=ctrl_bg, borderwidth=border_width, padx=12, pady=10,
+                       relief=relief, text='Control: ', font='TkHeadingFont')
 
         self._mode = tkinter.StringVar(value='continuous')
         self._period = tkinter.StringVar(value='5')
         self._time = tkinter.StringVar(value='0')
 
         # Control panel
-        self.back_but = tkinter.Button(self, text='Back', command=self.backward)
+        self.back_but = ttk.Button(self, text='Back', command=self.backward)
         self.back_but.grid(row=1, column=0, sticky=tkinter.W)
-
-
-        self.play_but = tkinter.Button(self, text='Play/Pause', command=self.playpause)
-        self.play_but.grid(row=1, column=1, sticky=tkinter.W)
-
-
-        self.forward_but = tkinter.Button(self, text='Forward', command=self.forward)
+        self.play_but = ttk.Button(self, text='Play/Pause', command=self.playpause,
+                                   bootstyle='primary')
+        self.play_but.grid(row=1, column=1, padx=4, sticky=tkinter.W)
+        self.forward_but = ttk.Button(self, text='Forward', command=self.forward)
         self.forward_but.grid(row=1, column=2)
 
         self.mode_check = tkinter.Checkbutton(self, text='By period of ',
                                               variable=self._mode,
                                               onvalue='regular', offvalue='continuous',
                                               background=ctrl_bg)
-        self.mode_check.grid(row=2, column=1, sticky=tkinter.W)
+        self.mode_check.grid(row=2, column=1, pady=(6, 0), sticky=tkinter.W)
 
         # FIXME: is it useful?
         # self.mode_check.bind('<Button>', self.change_mode)
 
-        self.period_ent = tkinter.Entry(self, width=4,
-                                        textvariable=self._period)
-        self.period_ent.grid(column=2, row=2, sticky=tkinter.W)
+        self.period_ent = ttk.Entry(self, width=5, textvariable=self._period)
+        self.period_ent.grid(column=2, row=2, pady=(6, 0), sticky=tkinter.W)
         # FIXME:  is it useful?
         # self.period_ent.bind('<Return>', self.kb_set_period)
 
         self.period_lab = tkinter.Label(self, text=' sec.', background=ctrl_bg)
-        self.period_lab.grid(row=2, column=3, sticky=tkinter.W)
+        self.period_lab.grid(row=2, column=3, pady=(6, 0), sticky=tkinter.W)
 
         self.time_lab = tkinter.Label(self, text='Time', background=ctrl_bg)
-        self.time_lab.grid(row=1, column=6)
-        self.time_ent = tkinter.Entry(self, bg="white", width=7,
-                                      textvariable=self._time)
+        self.time_lab.grid(row=1, column=6, padx=(8, 3))
+        self.time_ent = ttk.Entry(self, width=7, textvariable=self._time)
         self.time_ent.grid(row=1, column=7)
         self.time_ent.bind('<Return>', self.kb_set_time)
 

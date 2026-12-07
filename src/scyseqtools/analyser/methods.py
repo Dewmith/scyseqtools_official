@@ -3,7 +3,9 @@ Module to deal with the methods exposed by symbolix
 """
 import tkinter
 import tkinter.filedialog
-from tkinter import messagebox, ttk
+from tkinter import messagebox
+
+import ttkbootstrap as ttk
 
 import pathlib
 
@@ -109,20 +111,19 @@ class Method():
         args = {k: v for k, v in meth.__annotations__.items() if k != "return"}
 
         # Documentation
-        doc_frame = tkinter.LabelFrame(self.tab, text='Documentation')
-        tkinter.Label(doc_frame, text=doc_lines).grid()
-        doc_frame.grid(column=0, row=0)
+        doc_frame = ttk.LabelFrame(self.tab, text='Documentation', style='Section.TLabelframe', padding=8)
+        ttk.Label(doc_frame, text=doc_lines, justify='left').grid(sticky='w')
+        doc_frame.grid(column=0, row=0, sticky='ew', pady=(0, 8))
 
         for param in args.items():
             par = Parameter(*param, self)
 #            par.frame.grid(column=int(status['optional']),
 #                           row=status['def_order']+2)
-            par.frame.grid()
+            par.frame.grid(sticky='ew', pady=(0, 6))
             self.parameters.append(par)
 
-        launch_but = tkinter.Button(self.tab, text='Launch',
-                                    command=self.launch)
-        launch_but.grid(sticky=tkinter.W)
+        launch_but = ttk.Button(self.tab, text='Launch', command=self.launch, bootstyle='primary')
+        launch_but.grid(sticky='w', pady=(2, 0))
 
         if self.name == "mutual_information":
             graph_controls = ttk.Frame(self.tab, padding=(0, 8))

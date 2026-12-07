@@ -238,7 +238,7 @@ def test_session_buttons_open_the_selected_workflow(launch, layout, action, stat
     assert not app.home.winfo_ismapped()
     assert app.info.winfo_viewable()
     assert app.info.detach_windows.get() == (layout == "detached")
-    assert tuple(b.cget("state") for b in
+    assert tuple(str(b.cget("state")) for b in
                  (app.info.media_load, app.info.code_load, app.info.data_load)) == states
     for detached in (layout == "detached", layout != "detached", layout == "detached"):
         assert app.info.detach_windows.get() == detached
@@ -275,7 +275,7 @@ def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypa
     for _ in range(2):
         app.info.media_load.invoke()
         assert app.control is app.video_surface is None
-        assert app.info.media_load.cget("state") == "normal"
+        assert app.info.media_load.instate(["!disabled"])
         assert not any(app.state.values())
     errors.assert_called_once()
 
@@ -287,7 +287,7 @@ def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypa
         assert app.control is control and app.video_surface is surface
         assert app.framework is app.coding_workspace is app.code_history is None
         assert not app.container["code"] and not app.info.code_file.get()
-        assert app.info.code_load.cget("state") == "normal"
+        assert app.info.code_load.instate(["!disabled"])
     assert errors.call_count == 2
 
     app.info.code_load.invoke()
@@ -331,13 +331,13 @@ def test_retrieve_session_can_retry_after_a_failed_codebook(launch, tmp_path, mo
         assert set(app.grid_slaves()) == {back_button(app), app.info}
         assert app.control is app.framework is app.code_history is None
         assert not app.info.media_file.get() and not any(app.state.values())
-        assert app.info.data_load.cget("state") == "normal"
+        assert app.info.data_load.instate(["!disabled"])
     failed_player.close.assert_called_once_with()
     errors.assert_called_once()
 
     app.info.data_load.invoke()
     app.update()
-    assert app.info.data_load.cget("state") == "disabled"
+    assert app.info.data_load.instate(["disabled"])
     assert app.control.winfo_viewable() and app.video_surface is None
     assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
     assert app.framework.coding_comments == ["first"]
@@ -394,6 +394,7 @@ def test_open_project_restore_and_switch(launch, managed_project, tmp_path, monk
     assert (folder / DESCRIPTOR).is_file()
     app.home.close_project.invoke()
     assert app.project is None
+    app.quit_session()
     assert launch().project is None
 
 

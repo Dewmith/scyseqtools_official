@@ -15,6 +15,8 @@ import tkinter.filedialog
 from functools import partial
 from datetime import datetime
 
+import ttkbootstrap as ttk
+
 import scyseqtools.encoder.utils as U
 from scyseqtools.encoder.project import JOD_FILETYPES, check_writable
 from scyseqtools.encoder.projectdialog import ProjectSelectors
@@ -25,13 +27,13 @@ VERSION = '0.9'
 ITEMSEP = " |,|-|;|:|/|'|\"" 
 # Caution: «'» is very important to parse the code associated with site.
 
-class NewCode(tkinter.LabelFrame):
+class NewCode(ttk.Frame):
     """
     The main frame for coding framework definition.
     """
 
     def __init__(self, parent):
-        tkinter.LabelFrame.__init__(self, parent)
+        super().__init__(parent, padding=(10, 4, 10, 10))
         self.application = parent
         self.columnconfigure(0, weight=1)
         if parent.project:
@@ -40,119 +42,112 @@ class NewCode(tkinter.LabelFrame):
             self.project_session.grid(sticky="ew", pady=(0, 5))
 
         # Project
-        projectframe = tkinter.LabelFrame(self, text="Project")
-        projectframe.grid(sticky=U.sticky_all)
+        projectframe = ttk.LabelFrame(self, text="Project", style="Section.TLabelframe", padding=8)
+        projectframe.grid(sticky=U.sticky_all, pady=(0, 8))
         projectframe.columnconfigure(2, weight=1)
 
         self.project_name = tkinter.StringVar()
 
-        name_label = tkinter.Label(projectframe, text='Name: ')
-        name_label.grid(row=0, column=0)
-        self.name_entry = tkinter.Entry(projectframe, textvariable=self.project_name)
-        self.name_entry.grid(row=0, column=2)
+        name_label = ttk.Label(projectframe, text='Name: ')
+        name_label.grid(row=0, column=0, padx=(0, 6), sticky='w')
+        self.name_entry = ttk.Entry(projectframe, textvariable=self.project_name)
+        self.name_entry.grid(row=0, column=2, sticky='ew', pady=(0, 4))
 
-        description_label = tkinter.Label(projectframe, text='Description: ')
-        description_label.grid(row=1, column=0)
-        self.description_text = tkinter.Text(projectframe, height=5)
+        description_label = ttk.Label(projectframe, text='Description: ')
+        description_label.grid(row=1, column=0, padx=(0, 6), sticky='nw')
+        self.description_text = ttk.Text(projectframe, height=4, width=56, wrap='word')
         self.description_text.grid(row=1, column=2, sticky=tkinter.EW)
 
         # specifications
-        specframe = tkinter.LabelFrame(self, text='Specifications')
-        specframe.grid(sticky=U.sticky_all)
+        specframe = ttk.LabelFrame(self, text='Specifications', style='Section.TLabelframe', padding=8)
+        specframe.grid(sticky=U.sticky_all, pady=(0, 8))
 
         self.regular = tkinter.BooleanVar()
         self.regular.set(False)
         self.period = tkinter.StringVar()
 
-        reg_check = tkinter.Checkbutton(specframe, text='Regular sampling',
-                                                   variable=self.regular,
-                                                   onvalue=True,
-                                                   offvalue=False,
-                                                   command=self.toggle_specs)
+        reg_check = ttk.Checkbutton(specframe, text='Regular sampling', variable=self.regular,
+                                    onvalue=True, offvalue=False, command=self.toggle_specs)
         reg_check.grid(row=0, column=0)
-        period_label = tkinter.Label(specframe, text='Interval: ')
-        period_label.grid(row=0, column=2)
-        self.period_entry = tkinter.Entry(specframe,
-                                       textvariable=self.period,
-                                       state=tkinter.DISABLED)
+        period_label = ttk.Label(specframe, text='Interval: ')
+        period_label.grid(row=0, column=2, padx=(12, 0))
+        self.period_entry = ttk.Entry(specframe, textvariable=self.period, width=8,
+                                      state=tkinter.DISABLED)
         self.period_entry.grid(row=0, column=3)
-        unit = tkinter.Label(specframe, text='Seconds')
-        unit.grid(row=0, column=4)
-        sampling_hint = tkinter.Label(
+        unit = ttk.Label(specframe, text='Seconds')
+        unit.grid(row=0, column=4, padx=(6, 0))
+        sampling_hint = ttk.Label(
             specframe, justify=tkinter.LEFT, wraplength='240p',
             text='For fixed intervals, check Regular sampling. Enter 2 to sample every 2 seconds.',
         )
         sampling_hint.grid(row=0, column=5, sticky=tkinter.W, padx='4p')
 
         # codes
-        codeframe = tkinter.LabelFrame(self, text='Coding definitions')
-        codeframe.grid(sticky=U.sticky_all)
+        codeframe = ttk.LabelFrame(self, text='Coding definitions', style='Section.TLabelframe', padding=8)
+        codeframe.grid(sticky=U.sticky_all, pady=(0, 8))
 
         self.tmpcode = tkinter.StringVar()
         self.tmpitems = tkinter.StringVar()
         self.codes_container = {}
 
-        cname = tkinter.Label(codeframe, text='Code name: ')
+        cname = ttk.Label(codeframe, text='Code name: ')
         cname.grid(row=0, column=0)
-        centry = tkinter.Entry(codeframe, textvariable=self.tmpcode)
+        centry = ttk.Entry(codeframe, textvariable=self.tmpcode, width=15)
         centry.grid(row=0, column=1)
-        itemlabel = tkinter.Label(codeframe, text='List of items: ')
-        itemlabel.grid(row=0, column=2)
-        itementry = tkinter.Entry(codeframe, textvariable=self.tmpitems)
+        itemlabel = ttk.Label(codeframe, text='List of items: ')
+        itemlabel.grid(row=0, column=2, padx=(8, 0))
+        itementry = ttk.Entry(codeframe, textvariable=self.tmpitems, width=20)
         itementry.grid(row=0, column=3)
-        code_button = tkinter.Button(codeframe, text='Record',
-                                                command=self.record_code)
-        code_button.grid(row=0, column=5, sticky=tkinter.E)
-        code_hint = tkinter.Label(
+        code_button = ttk.Button(codeframe, text='Record', command=self.record_code,
+                                 bootstyle='primary outline')
+        code_button.grid(row=0, column=5, sticky=tkinter.E, padx=(6, 0))
+        code_hint = ttk.Label(
             codeframe, justify=tkinter.LEFT, wraplength='180p',
             text='Name the code (e.g. movement). Separate its items with commas '
                  '(e.g. still, moving), then click Record.',
         )
         code_hint.grid(row=0, column=6, sticky=tkinter.W, padx='4p')
 
-        self.recorded_codes = tkinter.LabelFrame(codeframe, text='Recorded codes')
-        self.recorded_codes.grid(row=1, column=0, columnspan=7, sticky=U.sticky_all)
+        self.recorded_codes = ttk.LabelFrame(codeframe, text='Recorded codes', padding=4)
+        self.recorded_codes.grid(row=1, column=0, columnspan=7, sticky=U.sticky_all, pady=(6, 0))
 
         # sites
-        siteframe = tkinter.LabelFrame(self, text='Recording sites')
-        siteframe.grid(sticky=U.sticky_all)
+        siteframe = ttk.LabelFrame(self, text='Recording sites', style='Section.TLabelframe', padding=8)
+        siteframe.grid(sticky=U.sticky_all, pady=(0, 8))
 
         self.listcode = tkinter.StringVar()
         self.tmpsite = tkinter.StringVar()
         self.sites_container = {}
 
-        sitename = tkinter.Label(siteframe, text='Recording site: ')
+        sitename = ttk.Label(siteframe, text='Recording site: ')
         sitename.grid(row=0, column=0, sticky=tkinter.N)
-        siteentry = tkinter.Entry(siteframe, textvariable=self.tmpsite)
+        siteentry = ttk.Entry(siteframe, textvariable=self.tmpsite, width=16)
         siteentry.grid(row=0, column=1, sticky=tkinter.N)
-        codelabel = tkinter.Label(siteframe, text='Available codes : ')
-        codelabel.grid(row=0, column=2, sticky=(tkinter.N, tkinter.W))
-        yscroll = tkinter.Scrollbar(siteframe, orient=tkinter.VERTICAL)
+        codelabel = ttk.Label(siteframe, text='Available codes : ')
+        codelabel.grid(row=0, column=2, sticky=(tkinter.N, tkinter.W), padx=(8, 0))
+        yscroll = ttk.Scrollbar(siteframe, orient=tkinter.VERTICAL)
         yscroll.grid(row=0, column=4,
                      sticky=(tkinter.N, tkinter.S, tkinter.W))
-        self.codelist = tkinter.Listbox(siteframe, listvariable=self.listcode,
-                                        selectmode=tkinter.MULTIPLE,
-                                        height=5, # nb of lines
-                                        width=15, # default=20
-                                        yscrollcommand=yscroll.set)
+        self.codelist = ttk.Listbox(siteframe, listvariable=self.listcode,
+                                   selectmode=tkinter.MULTIPLE, height=5, width=15,
+                                   yscrollcommand=yscroll.set)
         self.codelist.grid(row=0, column=3, sticky=(tkinter.N, tkinter.E))
         yscroll['command'] = self.codelist.yview
-        site_button = tkinter.Button(siteframe, text='Record',
-                                                command=self.record_site)
-        site_button.grid(row=0, column=5, sticky=(tkinter.N, tkinter.E))
-        site_hint = tkinter.Label(
+        site_button = ttk.Button(siteframe, text='Record', command=self.record_site,
+                                 bootstyle='primary outline')
+        site_button.grid(row=0, column=5, sticky=(tkinter.N, tkinter.E), padx=(6, 0))
+        site_hint = ttk.Label(
             siteframe, justify=tkinter.LEFT, wraplength='164p',
             text='Name the site (e.g. Participant). Select one or more entries '
                  'in Available codes, then click Record.',
         )
         site_hint.grid(row=0, column=6, sticky=tkinter.NW, padx='4p')
-        self.recorded_sites = tkinter.LabelFrame(siteframe, text='Recorded sites')
-        self.recorded_sites.grid(row=1, column=0, columnspan=7, sticky=U.sticky_all)
+        self.recorded_sites = ttk.LabelFrame(siteframe, text='Recorded sites', padding=4)
+        self.recorded_sites.grid(row=1, column=0, columnspan=7, sticky=U.sticky_all, pady=(6, 0))
 
         # save all specs
-        savebutton = tkinter.Button(self, text='Save code',
-                                          command = self.record_all )
-        savebutton.grid(sticky=U.sticky_all)
+        savebutton = ttk.Button(self, text='Save code', command=self.record_all, bootstyle='primary')
+        savebutton.grid(sticky='e')
 
     def has_input(self):
         """Whether returning home would discard a code definition in progress."""
@@ -320,11 +315,10 @@ class RecordedCode(tkinter.Label):
         self.name = name
 
         codelabel = name + ' = ' + ' / '.join(items)
-        self.label = tkinter.Label(parent, text=codelabel)
-        self.label.grid(column=1, row=index)
-        self.but = tkinter.Button(parent, text='Delete',
-                                          command=partial(self.delete, application))
-        self.but.grid(sticky=U.sticky_all, row=index)
+        self.label = ttk.Label(parent, text=codelabel)
+        self.label.grid(column=1, row=index, padx=6, sticky='w')
+        self.but = ttk.Button(parent, text='Delete', command=partial(self.delete, application))
+        self.but.grid(column=0, row=index, pady=2, sticky='w')
 
     def delete(self, app):
         app.codes_container = {key:val
@@ -341,11 +335,10 @@ class RecordedSite(tkinter.Label):
         self.name = name
 
         sitelabel = name + ' = ' + ' | '.join(items)
-        self.label = tkinter.Label(parent, text=sitelabel)
-        self.label.grid(column=1, row=index)
-        self.but = tkinter.Button(parent, text='Delete',
-                                          command=partial(self.delete, application))
-        self.but.grid(sticky=U.sticky_all, row=index)
+        self.label = ttk.Label(parent, text=sitelabel)
+        self.label.grid(column=1, row=index, padx=6, sticky='w')
+        self.but = ttk.Button(parent, text='Delete', command=partial(self.delete, application))
+        self.but.grid(column=0, row=index, pady=2, sticky='w')
 
     def delete(self, app):
         app.sites_container = {key:val

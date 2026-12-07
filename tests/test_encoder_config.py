@@ -33,10 +33,10 @@ def test_load_encoder_config_uses_bundled_defaults(config_dir):
     assert config["application"]["cwd_file"] == "cwdfile.ini"
     assert config["application"]["default_cwd"] == "~"
     assert config["application"]["required_subfolders"] == "media,data"
-    assert config["infoframe"]["background"] == "lightsteelblue"
+    assert config["infoframe"]["background"] == "#f1f5fa"
     assert config["playercontrol"]["backend"] == "vlc"
-    assert config["playercontrol"]["relief"] == "groove"
-    assert config["codingframework"]["background"] == "palegoldenrod"
+    assert config["playercontrol"]["relief"] == "flat"
+    assert config["codingframework"]["background"] == "#f1f5fa"
 
 
 def test_load_encoder_config_creates_user_config_from_defaults(config_dir):
@@ -114,7 +114,7 @@ def test_load_encoder_config_allows_cwd_override(tmp_path, config_dir):
     )
 
     assert config["infoframe"]["background"] == "plum"
-    assert config["infoframe"]["relief"] == "groove"
+    assert config["infoframe"]["relief"] == "flat"
 
 
 def test_load_encoder_config_allows_application_cwd_override(tmp_path, config_dir):

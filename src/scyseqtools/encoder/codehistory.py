@@ -59,8 +59,8 @@ class CodeHistoryPanel(ttk.Frame):
         self.columnconfigure(1, weight=1)
         self.rowconfigure(3, weight=1)
 
-        ttk.Label(self, text="Code History", font="TkHeadingFont").grid(
-            row=0, column=0, columnspan=3, sticky="w", pady=(0, 4))
+        ttk.Label(self, text="Code History", style="Section.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
         ttk.Label(self, text="Filter").grid(row=1, column=0, sticky="w")
         self.filter = ttk.Combobox(self, state="readonly", width=18)
         self.filter.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(4, 0))
@@ -74,8 +74,8 @@ class CodeHistoryPanel(ttk.Frame):
         ttk.Label(header, text="Observations").grid(row=0, column=1, sticky="w")
 
         self.body = tk.Text(self, font="TkDefaultFont", width=37, height=12,
-                            wrap="word", tabs=(column_width,), padx=3, cursor="arrow",
-                            state="disabled", takefocus=True)
+                            wrap="word", tabs=(column_width,), padx=5, pady=3, cursor="arrow",
+                            state="disabled", takefocus=True, relief="flat", highlightthickness=1)
         self.body.grid(row=3, column=0, columnspan=2, sticky="nsew")
         scroll = ttk.Scrollbar(self, command=self.body.yview)
         scroll.grid(row=3, column=2, sticky="ns")
@@ -90,7 +90,7 @@ class CodeHistoryPanel(ttk.Frame):
         self.goto_button = ttk.Button(self, text="Goto", command=self.goto, state="disabled")
         self.goto_button.grid(row=4, column=0, columnspan=3, sticky="w", pady=4)
 
-        legend = ttk.LabelFrame(self, text="Site Legend", padding=3)
+        legend = ttk.LabelFrame(self, text="Site Legend", padding=5)
         legend.grid(row=5, column=0, columnspan=3, sticky="ew")
         legend.columnconfigure(0, weight=1)
         self.legend = tk.Text(legend, width=1, height=1, wrap="word", font="TkDefaultFont",

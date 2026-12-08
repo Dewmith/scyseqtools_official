@@ -10,8 +10,9 @@ from tkinter.colorchooser import askcolor
 
 import ttkbootstrap as ttk
 
-from scyseqtools.encoder.config import load_encoder_config
+from scyseqtools.encoder.config import get_encoder_player, load_encoder_config, remember_encoder_player
 from scyseqtools.encoder.mediadialog import MediaImportDialog, MediaPlacementDialog
+from scyseqtools.encoder.playerbackends import SUPPORTED_BACKENDS
 from scyseqtools.encoder.project import (
     CDX_FILETYPES, JOD_FILETYPES, Selection, check_writable, rater_name_key, read_cdx, write_text,
 )
@@ -91,7 +92,7 @@ class InfoFrame(tkinter.LabelFrame):
         self.application = parent
 
         config = load_encoder_config(
-            self.application.cwd, required_sections=("infoframe",)
+            self.application.cwd, required_sections=("infoframe", "playercontrol")
         )
 
         bd = config['infoframe'].getint('borderwidth')
@@ -122,65 +123,76 @@ class InfoFrame(tkinter.LabelFrame):
                                               on_change=self.prefill_rater)
             self.selectors.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 6))
             self.project_details = ttk.Button(self, text="Project Details…", command=self._edit_project)
-            self.project_details.grid(row=5, column=1, columnspan=3, sticky="e")
+            self.project_details.grid(row=6, column=1, columnspan=3, sticky="e")
+
+        self.player_label = tkinter.Label(self, text="Player", background=info_bg)
+        self.player_label.grid(row=1, column=0, sticky="w")
+        self.player_select = ttk.Combobox(
+            self, values=[name.upper() for name in SUPPORTED_BACKENDS], state="readonly", width=8,
+        )
+        self.player_select.set(get_encoder_player(config["playercontrol"]).upper())
+        self.player_select.grid(row=1, column=1, sticky="w", pady=(0, 4))
+        self.player_select.bind("<<ComboboxSelected>>", self._select_player)
+        self._player_selected = False
 
         # Directory
         self.directory_label = tkinter.Label(self, text='Media directory: ', background = info_bg)
-        self.directory_label.grid(row=1, column=0, sticky=tkinter.W)
+        self.directory_label.grid(row=2, column=0, sticky=tkinter.W)
         self.directory_msg = tkinter.Label(self, text= 'Please load file', background=info_bg)
         self.directory_msg.configure(anchor=tkinter.W)
-        self.directory_msg.grid(row=1, column=1, sticky=U.sticky_all)
+        self.directory_msg.grid(row=2, column=1, sticky=U.sticky_all)
 
         # Media File
         self.media_label = tkinter.Label(self, text='Media file: ', background=info_bg)
-        self.media_label.grid(row=2, column=0, sticky=tkinter.W)
+        self.media_label.grid(row=3, column=0, sticky=tkinter.W)
         media_msg = tkinter.Entry(self, textvariable=self.media_file,
                                         state=tkinter.DISABLED,
                                         width=filename_width,
                                         disabledbackground=disabled_bg)
-        media_msg.grid(row=2, column=1, sticky=U.sticky_all, pady=2)
+        media_msg.grid(row=3, column=1, sticky=U.sticky_all, pady=2)
         self.media_load = ttk.Button(self, text='Load', state=states[0], command=self.ask_media,
                                      bootstyle='primary outline')
-        self.media_load.grid(row=2, column=2, padx=(6, 0), pady=2, sticky='ew')
+        self.media_load.grid(row=3, column=2, padx=(6, 0), pady=2, sticky='ew')
 
         # Code File
         self.code_label = tkinter.Label(self, text='Code file: ',
                                          background=info_bg)
-        self.code_label.grid(row=3, column=0, sticky=tkinter.W)
+        self.code_label.grid(row=4, column=0, sticky=tkinter.W)
 
         code_msg = tkinter.Entry(self, textvariable=self.code_file,
                                        state=tkinter.DISABLED,
                                        width=filename_width,
                                        disabledbackground=disabled_bg)
-        code_msg.grid(row=3, column=1, sticky=U.sticky_all, pady=2)
+        code_msg.grid(row=4, column=1, sticky=U.sticky_all, pady=2)
         self.code_load = ttk.Button(self, text='Load', state=states[1], command=self.ask_code,
                                     bootstyle='primary outline')
-        self.code_load.grid(row=3, column=2, padx=(6, 0), pady=2, sticky='ew')
+        self.code_load.grid(row=4, column=2, padx=(6, 0), pady=2, sticky='ew')
 
         # Data File
         self.data_label = tkinter.Label(self, text='Data file: ',
                                          background=info_bg)
-        self.data_label.grid(row=4, column=0, sticky=tkinter.W)
+        self.data_label.grid(row=5, column=0, sticky=tkinter.W)
         data_msg = tkinter.Entry(self, textvariable=self.data_file,
                                        state=tkinter.DISABLED,
                                        width=filename_width,
                                        disabledbackground=disabled_bg)
-        data_msg.grid(row=4, column=1, sticky=U.sticky_all, pady=2)
+        data_msg.grid(row=5, column=1, sticky=U.sticky_all, pady=2)
         self.data_load = ttk.Button(self, text='Load', state=states[2], command=self.ask_data,
                                     bootstyle='primary outline')
-        self.data_load.grid(row=4, column=2, padx=(6, 0), pady=2, sticky='ew')
+        self.data_load.grid(row=5, column=2, padx=(6, 0), pady=2, sticky='ew')
         self.save_as_button = ttk.Button(self, text="Save As…", state="disabled", command=self.save_as)
-        self.save_as_button.grid(row=4, column=3, padx=(4, 0), sticky="w")
+        self.save_as_button.grid(row=5, column=3, padx=(4, 0), sticky="w")
 
         self.detach_windows = tkinter.BooleanVar(self, value=parent.detached_layout)
         self.detach_check = tkinter.Checkbutton(
             self, text="Detach windows", variable=self.detach_windows,
             command=parent.switch_session_layout, background=info_bg,
         )
-        self.detach_check.grid(row=5, column=0, columnspan=3, pady=(6, 0), sticky="w")
+        self.detach_check.grid(row=6, column=0, columnspan=3, pady=(6, 0), sticky="w")
 
 # Interface elements
-        self.elements = [self, self.directory_label, self.media_label, self.data_label, self.code_label, self.directory_msg]
+        self.elements = [self, self.player_label, self.directory_label, self.media_label,
+                         self.data_label, self.code_label, self.directory_msg]
 
         self.bind('<Button-3>', self.change_color)
 
@@ -273,12 +285,23 @@ class InfoFrame(tkinter.LabelFrame):
             tracks = self._media_tracks(filename)
         if tracks is None:
             return False
-        if not self.application.make_media_player(filename, has_video="Video" in tracks):
-            return False
+        return self.application.make_media_player(
+            filename, has_video="Video" in tracks, backend_name=self.player_select.get().lower(),
+        )
+
+    def _select_player(self, _event):
+        self._player_selected = True
+
+    def _finish_media_load(self, filename):
         path = Path(filename)
         self.directory_msg.config(text=str(path.parent))
         self.media_file.set(path.name)
-        return True
+        self.player_select.configure(state="disabled")
+        if self._player_selected:
+            try:
+                remember_encoder_player(self.player_select.get().lower())
+            except OSError as error:
+                tkinter.messagebox.showwarning("Cannot remember player", str(error), parent=self)
 
     def ask_media(self):
         selection = self._selection()
@@ -312,6 +335,7 @@ class InfoFrame(tkinter.LabelFrame):
             self.project_details.configure(state="disabled")
         self.media_load.config(state="disabled")
         self.code_load.config(state="normal")
+        self._finish_media_load(filename)
 
     def _choose_project_media(self, filename, selection):
         folders = self.project.path_folders(Path(filename), "media")
@@ -384,8 +408,8 @@ class InfoFrame(tkinter.LabelFrame):
             parent=self, initialdir=self.application.browse_folder("data", self._selection()),
             filetypes=[*CDX_FILETYPES, ("All files", "*.*")],
         )
-        if filename and self.read_data(filename):
-            self.data_load.config(state="disabled")
+        if filename:
+            self.read_data(filename)
 
     def _resume_selection(self, path, data):
         if not self.project:
@@ -451,19 +475,23 @@ class InfoFrame(tkinter.LabelFrame):
             return False
         if not self.application.make_coding_frame(code, definition=definition if embedded else None):
             self.application.close_media_player()
-            self.directory_msg.config(text="Please load file")
-            self.media_file.set("")
             return False
 
         data["code"] = self.application.container["code"]
         data["media"] = self.application.container["media"]
         saved = deepcopy(data)
-        resume_state = normalize_resume_data(data)
-        if len(resume_state["times"]) > len(data.get("times", [])):
-            data["timestamps_estimated"] = True
-        data["times"] = resume_state["times"]
-        data["comments"] = resume_state["comments"]
-        self.application.restore_recording(data, resume_state["recorded_steps"])
+        try:
+            resume_state = normalize_resume_data(data)
+            if len(resume_state["times"]) > len(data.get("times", [])):
+                data["timestamps_estimated"] = True
+            data["times"] = resume_state["times"]
+            data["comments"] = resume_state["comments"]
+            self.application.restore_recording(data, resume_state["recorded_steps"])
+        except (ValueError, TypeError, LookupError, AttributeError, ArithmeticError, tkinter.TclError) as error:
+            self.application.close_coding_frame()
+            self.application.close_media_player()
+            tkinter.messagebox.showerror("Cannot open sequence", str(error), parent=self)
+            return False
         self._coding_selection = selection
         if self.selectors:
             self.selectors.set(selection or Selection())
@@ -474,6 +502,8 @@ class InfoFrame(tkinter.LabelFrame):
         self._commit_path(path, saved)
         self.code_file.set(code or "Embedded in session")
         self.application.state["data_loaded"] = True
+        self.data_load.config(state="disabled")
+        self._finish_media_load(media)
         return True
 
     def save_data(self, record, parent):

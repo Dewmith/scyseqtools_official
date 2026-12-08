@@ -13,14 +13,25 @@ Installation
 
 For the Windows and Ubuntu desktop apps, follow the
 `download and launch instructions <https://github.com/scyseq-tools/scyseqtools#download-and-open-an-app>`_.
-The downloads include Python. The Encoder also needs 64-bit VLC on Windows,
-or VLC and the MediaInfo library on Ubuntu.
+The desktop Encoder includes the Python bindings for VLC and MPV. Install each
+player's native library separately before selecting it in the Encoder.
+
+- On Windows, install 64-bit VLC in ``C:\Program Files\VideoLAN\VLC`` for VLC.
+  For MPV, add the directory containing the 64-bit ``libmpv-2.dll`` or
+  ``mpv-2.dll`` to ``PATH`` and restart the Encoder.
+  `MPV binding requirements <https://github.com/jaseg/python-mpv#requirements>`_
+- On Ubuntu 22.04, install ``libmediainfo0v5`` and the libraries for the players
+  you use. Run ``sudo apt install vlc`` for VLC or ``sudo apt install libmpv1``
+  for MPV. `Ubuntu libmpv1 package <https://packages.ubuntu.com/jammy/libmpv1>`_
 
 If you use a Python environment with Tk support, you can install both apps with:
 
 .. code-block:: bash
 
    python -m pip install scyseqtools
+
+To include the MPV binding in a Python installation, run
+``python -m pip install "scyseqtools[mpv]"`` and install libmpv as above.
 
 Encoder Guide
 -------------
@@ -81,8 +92,9 @@ New Session
 
 On the home screen, click **Start a new session**.
 
-1. Select a **Participant** and **Session** in **Information**, then click
-   **Load** beside *Media file*. Selecting a recording from a mapped project
+1. In **Information**, choose **VLC** or **MPV** under **Player**. Select a
+   **Participant** and **Session** for a project, then click **Load** beside
+   *Media file*. Selecting a recording from a mapped project
    folder can also fill in the participant and session. For a recording outside
    the selected session, **Copy to session** creates any missing media folders
    and opens the project copy. If a different recording has the same name,
@@ -125,7 +137,8 @@ Resume Session
 
 On the home screen, click **Retrieve a session**.
 
-1. Click **Load** in the *Data file* row.
+1. Choose **VLC** or **MPV** under **Player**, then click **Load** in the
+   *Data file* row. Either player can open the same ``.cdx`` file.
 2. Select the desired ``.cdx`` session file wherever you saved it.
 3. Click **Start processing**.
 4. Confirm the rater name, or enter it when the file has no registered name.
@@ -138,8 +151,8 @@ the file as standalone and preserves its stored identity.
 
 .. _encoder-settings:
 
-Encoder Configuration and Window Layout
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Encoder Configuration
+^^^^^^^^^^^^^^^^^^^^^
 
 On first run, the Encoder creates a personal ``config.ini``. A separate
 ``cwdfile.ini`` remembers the last project folder. The default locations are:
@@ -160,6 +173,13 @@ On first run, the Encoder creates a personal ``config.ini``. A separate
 The Encoder starts with its bundled defaults, then applies your personal
 settings. When you start a workflow, settings in the open project's
 ``config.ini`` take precedence.
+
+**Player** locks when the media opens or the session is restored. If loading
+fails, you can choose the other player and try again. The Encoder remembers
+the last player you selected and successfully used across projects and launches.
+It stores the choice in ``encoder-player`` alongside ``cwdfile.ini``. Until a
+choice is saved, ``[playercontrol]`` → ``backend`` in project or personal
+``config.ini`` sets the default. The bundled default is VLC.
 
 In **Start a new session** and **Retrieve a session**, use **Detach windows**
 in *Information* at any time. Check it to move Control, Coding framework, and

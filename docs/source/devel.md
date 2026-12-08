@@ -74,8 +74,9 @@ On Linux without a graphical session, install Xvfb and run
 
 ## Build and release desktop apps
 
-The default Hatch environment includes PyInstaller. From the repository root,
-run the specs for the operating system you are building on.
+The default Hatch environment includes PyInstaller. Install the MPV binding
+with `python -m pip install -e ".[mpv]"` before building the Encoder. From the
+repository root, run the specs for the operating system you are building on.
 
 **Windows**
 
@@ -95,9 +96,28 @@ Local builds appear in `dist/` as `ScySeq Encoder.exe` and `ScySeq Analyser.exe`
 on Windows, or `scyseq-encoder` and `scyseq-analyser` on Linux.
 
 Pushing a version tag (for example, `v1.2.3`) triggers the Encoder and Analyser
-workflows. Each builds both platforms, adds the tag to the executable name, and
-publishes the archives and a per-app `SHA256SUMS` file to the same GitHub Release.
-Actions retains the build artifacts for 14 days. Direct app users to the
+workflows. Each builds both platforms and adds the tag to the executable name.
+Actions retains the archives and each app's `SHA256SUMS` file for 14 days.
+
+Before publishing the Encoder, test both archives from the same tag build on
+Windows x64 and Ubuntu 22.04 x64. Load a timecoded MP4 and a WAV with audible
+markers using **Player**. Check embedding, audio, play and pause, seeking and
+switching layouts during playback. Record at 2.000 and 4.000 seconds, check
+the saved CDX times, and jump to both observations in **Code History**.
+Reopen the CDX with each player and repeat the jumps. On a system without
+libmpv, confirm that the Encoder opens, MPV shows the installation step on
+**Load**, and VLC can load the same recording after the failure.
+
+Once both builds pass, dispatch **Build ScySeqTools Encoder** for that tag
+with the tested build's run ID and both playback confirmations. For example:
+
+```sh
+gh workflow run build-encoder.yml --ref v1.2.3 -f build_run_id=12345678 \
+  -f windows_playback_passed=true -f ubuntu_playback_passed=true
+```
+
+The workflow verifies the run and its archive checksums before publishing the
+Encoder assets to the shared GitHub Release. Direct app users to the
 [published releases](https://github.com/scyseq-tools/scyseqtools/releases).
 
 ## Build the documentation

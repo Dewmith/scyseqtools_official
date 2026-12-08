@@ -7,6 +7,7 @@ import pytest
 
 from scyseqtools import applicationmenu
 from scyseqtools.encoder import config, encoder, playercontrol
+from scyseqtools.encoder.playerbackends import PlayerBackendError
 from scyseqtools.encoder.project import DESCRIPTOR
 
 
@@ -241,6 +242,9 @@ def test_session_buttons_open_the_selected_workflow(launch, layout, action, stat
     assert not app.home.winfo_ismapped()
     assert app.info.winfo_viewable()
     assert app.info.detach_windows.get() == (layout == "detached")
+    assert tuple(app.info.player_select.cget("values")) == ("VLC", "MPV")
+    assert app.info.player_select.instate(["readonly", "!disabled"])
+    assert app.info.player_select.winfo_rooty() < app.info.media_load.winfo_rooty()
     assert tuple(str(b.cget("state")) for b in
                  (app.info.media_load, app.info.code_load, app.info.data_load)) == states
     for detached in (layout == "detached", layout != "detached", layout == "detached"):
@@ -255,9 +259,97 @@ def test_session_buttons_open_the_selected_workflow(launch, layout, action, stat
     assert not app.tk.call("info", "commands", ".")
 
 
+def select_player(info, name):
+    info.player_select.set(name)
+    info.player_select.event_generate("<<ComboboxSelected>>")
+
+
+@pytest.mark.parametrize("resume", [False, True], ids=["new", "retrieved"])
+def test_explicit_player_is_remembered_after_a_successful_load(launch, tmp_path, managed_project,
+                                                               monkeypatch, resume):
+    media = tmp_path / "clip.wav"
+    media.touch()
+    cdx = tmp_path / "session.cdx"
+    record = json.dumps({
+        "media": media.as_posix(), "times": [0, 1000], "data": {"Observer": {"gaze": [0]}},
+        "code": {"codes": {"gaze": ["away"]}, "sites": {"Observer": ["gaze"]}, "period": 1},
+    })
+    cdx.write_text(record)
+    player = Mock()
+    player.get_length.return_value = 60000
+    backend = Mock(return_value=player)
+    monkeypatch.setattr(playercontrol, "create_player_backend", backend)
+    monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Audio"})
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename",
+                        Mock(return_value=(cdx if resume else media).as_posix()))
+    app = launch()
+    app.home.buttons[2 if resume else 1].invoke()
+    app.update()
+    preference = tmp_path / "settings" / config.PLAYER_FILENAME
+    assert app.info.player_select.get() == "VLC"
+
+    select_player(app.info, "MPV")
+    backend.assert_not_called()
+    assert not preference.exists()
+    (app.info.data_load if resume else app.info.media_load).invoke()
+    backend.assert_called_once_with("mpv", media.as_posix(), None)
+    assert app.info.player_select.instate(["disabled"])
+    assert preference.read_text(encoding="utf-8") == "mpv"
+    assert cdx.read_text() == record
+    app.quit_session()
+
+    (managed_project.root / config.CONFIG_FILENAME).write_text("[playercontrol]\nbackend = vlc\n")
+    restarted = launch()
+    restarted.project = managed_project
+    restarted.retrieve_session()
+    assert restarted.info.player_select.get() == "MPV"
+
+
+@pytest.mark.parametrize("personal, project, saved, expected", [
+    (None, None, None, "VLC"),
+    ("mpv", None, None, "MPV"),
+    ("mpv", "vlc", None, "VLC"),
+    ("vlc", "mpv", "unsupported", "MPV"),
+    ("mpv", None, "", "MPV"),
+])
+def test_player_default_uses_config_precedence(launch, managed_project, tmp_path, monkeypatch,
+                                               personal, project, saved, expected):
+    app = launch()
+    app.project = managed_project
+    settings = tmp_path / "settings"
+    if personal:
+        (settings / config.CONFIG_FILENAME).write_text(f"[playercontrol]\nbackend = {personal}\n")
+    if project:
+        (managed_project.root / config.CONFIG_FILENAME).write_text(f"[playercontrol]\nbackend = {project}\n")
+    preference = settings / config.PLAYER_FILENAME
+    if saved is not None:
+        preference.write_text(saved)
+    media_dir = managed_project.root / "media" / "Participant 1" / "Session 1"
+    media_dir.mkdir(parents=True)
+    media = media_dir / "clip.wav"
+    media.touch()
+    player = Mock()
+    player.get_length.return_value = 60000
+    backend = Mock(return_value=player)
+    monkeypatch.setattr(playercontrol, "create_player_backend", backend)
+    monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Audio"})
+    monkeypatch.setattr(encoder.filedialog, "askopenfilename", Mock(return_value=media.as_posix()))
+
+    app.start_session()
+    assert app.info.player_select.get() == expected
+    app.info.media_load.invoke()
+    backend.assert_called_once_with(expected.lower(), media.as_posix(), None)
+    if saved is None:
+        assert not preference.exists()
+    else:
+        assert preference.read_text(encoding="utf-8") == saved
+
+
 def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypatch):
     app = launch()
     app.home.buttons[1].invoke()
+    app.update()
+    select_player(app.info, "MPV")
     media = tmp_path / "clip.mp4"
     media.touch()
     code = tmp_path / "scheme.jod"
@@ -270,7 +362,7 @@ def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypa
     monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Video"})
     player = Mock()
     player.get_length.return_value = 60000
-    backend = Mock(side_effect=[RuntimeError("VLC failed"), player])
+    backend = Mock(side_effect=[PlayerBackendError("MPV could not load libmpv."), player])
     monkeypatch.setattr(playercontrol, "create_player_backend", backend)
     errors = Mock()
     monkeypatch.setattr(encoder.tkinter.messagebox, "showerror", errors)
@@ -279,10 +371,15 @@ def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypa
         app.info.media_load.invoke()
         assert app.control is app.video_surface is None
         assert app.info.media_load.instate(["!disabled"])
+        assert app.info.player_select.instate(["readonly", "!disabled"])
+        assert not (tmp_path / "settings" / config.PLAYER_FILENAME).exists()
         assert not any(app.state.values())
     errors.assert_called_once()
+    assert "MPV" in errors.call_args.args[1]
 
+    select_player(app.info, "VLC")
     app.info.media_load.invoke()
+    assert app.info.player_select.instate(["disabled"])
     control = app.control
     surface = app.video_surface
     for _ in range(2):
@@ -298,13 +395,16 @@ def test_new_session_can_retry_media_and_code_imports(launch, tmp_path, monkeypa
     assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
     assert app.control is control and app.video_surface is surface
     assert backend.call_count == 2
+    assert [call.args[0] for call in backend.call_args_list] == ["mpv", "vlc"]
     player.close.assert_not_called()
 
 
 @pytest.mark.parametrize("layout", ["embedded", "detached"])
-def test_retrieve_session_can_retry_after_a_failed_codebook(launch, tmp_path, monkeypatch, layout):
+def test_retrieve_session_can_retry_after_a_failed_restore(launch, tmp_path, monkeypatch, layout):
     app = launch(layout)
     app.home.buttons[2].invoke()
+    app.update()
+    select_player(app.info, "MPV")
     media = tmp_path / "relocated.wav"
     media.touch()
     code = tmp_path / "relocated.jod"
@@ -312,40 +412,49 @@ def test_retrieve_session_can_retry_after_a_failed_codebook(launch, tmp_path, mo
     code.write_text(json.dumps(dict(scheme, period=1)))
     broken = tmp_path / "broken.cdx"
     broken.write_text(json.dumps({"media": str(media), "code": scheme}))
+    bad_times = tmp_path / "bad-times.cdx"
+    bad_times.write_text(json.dumps({"media": str(media), "code": dict(scheme, period=1),
+                                     "times": [0, "bad time"], "data": {"Observer": {"gaze": [0]}}}))
     saved = tmp_path / "session.cdx"
     saved.write_text(json.dumps({"media": str(tmp_path / "missing.wav"),
                                  "code": {"filename": str(tmp_path / "missing.jod")},
                                  "times": [0, 1000], "data": {"Observer": {"gaze": [0]}},
                                  "comments": ["first"]}))
-    choose = Mock(side_effect=[str(broken), str(saved), str(code), "",
+    choose = Mock(side_effect=[str(broken), str(bad_times), str(saved), str(code), "",
                                str(saved), str(code), str(media)])
     monkeypatch.setattr(encoder.filedialog, "askopenfilename", choose)
     monkeypatch.setattr(encoder.U, "media_track_types", lambda _: {"Audio"})
-    failed_player, player = Mock(), Mock()
-    failed_player.get_length.return_value = player.get_length.return_value = 60000
-    backend = Mock(side_effect=[failed_player, player])
+    failed_codebook, failed_times, player = Mock(), Mock(), Mock()
+    for candidate in (failed_codebook, failed_times, player):
+        candidate.get_length.return_value = 60000
+    backend = Mock(side_effect=[failed_codebook, failed_times, player])
     monkeypatch.setattr(playercontrol, "create_player_backend", backend)
     errors = Mock()
     monkeypatch.setattr(encoder.tkinter.messagebox, "showerror", errors)
 
-    for _ in range(2):
+    for _ in range(3):
         app.info.data_load.invoke()
         app.update()
         assert set(app.grid_slaves()) == {back_button(app), app.info}
         assert app.control is app.framework is app.code_history is None
         assert not app.info.media_file.get() and not any(app.state.values())
         assert app.info.data_load.instate(["!disabled"])
-    failed_player.close.assert_called_once_with()
-    errors.assert_called_once()
+        assert app.info.player_select.instate(["readonly", "!disabled"])
+        assert not (tmp_path / "settings" / config.PLAYER_FILENAME).exists()
+    failed_codebook.close.assert_called_once_with()
+    failed_times.close.assert_called_once_with()
+    assert errors.call_count == 2
 
+    select_player(app.info, "VLC")
     app.info.data_load.invoke()
     app.update()
     assert app.info.data_load.instate(["disabled"])
+    assert app.info.player_select.instate(["disabled"])
     assert app.control.winfo_viewable() and app.video_surface is None
     assert app.framework.winfo_viewable() and app.code_history.winfo_viewable()
     assert app.framework.coding_comments == ["first"]
     assert set(app.code_history.step_lines) == {1}
-    assert backend.call_count == 2
+    assert [call.args[0] for call in backend.call_args_list] == ["mpv", "mpv", "vlc"]
     player.close.assert_not_called()
 
 

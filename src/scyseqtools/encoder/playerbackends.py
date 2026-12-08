@@ -21,6 +21,17 @@ def prepare_video_display():
             raise PlayerBackendError("Could not initialize X11 threading for video playback.")
 
 
+def _preserve_x11_error_handler():
+    from ctypes import CDLL, c_void_p
+
+    set_handler = CDLL("libX11.so.6").XSetErrorHandler
+    set_handler.argtypes = [c_void_p]
+    set_handler.restype = c_void_p
+    previous_handler = set_handler(None)
+    set_handler(previous_handler)
+    return lambda: set_handler(previous_handler)
+
+
 def normalize_backend_name(name):
     """Return a supported backend name from config/user input."""
     backend_name = (name or DEFAULT_BACKEND).strip().lower()
@@ -54,13 +65,17 @@ class VlcPlayerBackend:
     def __init__(self, file_name, window_id=None):
         try:
             import vlc
-        except ImportError as exc:
+        except ImportError as error:
             raise PlayerBackendError(
-                "The VLC backend requires the python-vlc package and VLC 64-bit."
-            ) from exc
+                "VLC needs the Python binding. Run 'python -m pip install python-vlc'."
+            ) from error
+        except OSError as error:
+            raise PlayerBackendError(self._native_library_error()) from error
 
         args = ["--no-xlib"]
         self._instance = vlc.Instance(args)
+        if self._instance is None:
+            raise PlayerBackendError(self._native_library_error())
         self._player = self._instance.media_player_new()
         try:
             if window_id is not None:
@@ -72,6 +87,14 @@ class VlcPlayerBackend:
         except Exception:
             self.close()
             raise
+
+    @staticmethod
+    def _native_library_error():
+        if sys.platform == "win32":
+            return r"VLC could not load LibVLC. Install 64-bit VLC in C:\Program Files\VideoLAN\VLC."
+        if sys.platform.startswith("linux"):
+            return "VLC could not load LibVLC. On Ubuntu, run 'sudo apt install vlc'."
+        return "VLC could not load LibVLC. Install VLC for this platform."
 
     def load(self, file_name):
         import vlc
@@ -123,12 +146,18 @@ class MpvPlayerBackend:
     def __init__(self, file_name, window_id=None):
         try:
             import mpv
-        except ImportError as exc:
+        except ImportError as error:
             raise PlayerBackendError(
-                "The MPV backend requires the optional 'mpv' Python package "
-                "and system libmpv. Install with 'pip install scyseqtools[mpv]' "
-                "or 'pip install mpv', and make sure libmpv is available."
-            ) from exc
+                'MPV needs the Python binding. Install it with python -m pip install "scyseqtools[mpv]".'
+            ) from error
+        except (OSError, AttributeError) as error:
+            if sys.platform == "win32":
+                install = "Install 64-bit libmpv and add the folder containing libmpv-2.dll or mpv-2.dll to PATH."
+            elif sys.platform.startswith("linux"):
+                install = "On Ubuntu 22.04, run 'sudo apt install libmpv1'."
+            else:
+                install = "Install libmpv in the system library search path."
+            raise PlayerBackendError(f"MPV could not load libmpv. {install} Restart the Encoder.") from error
 
         player_factory = getattr(mpv, "MPV", None) or getattr(mpv, "Mpv", None)
         if player_factory is None:
@@ -136,22 +165,23 @@ class MpvPlayerBackend:
                 "The MPV backend could not find python-mpv's MPV class."
             )
 
+        self._restore_x11_handler = None
         try:
             options = {"wid": str(window_id)} if window_id is not None else {}
             if window_id is not None and sys.platform.startswith("linux"):
                 # Tk supplies an XID even on a Wayland desktop using XWayland.
                 options.update(gpu_context="x11egl", vo="gpu,x11")
+                # libmpv replaces the process-wide handler and can reset it on shutdown.
+                self._restore_x11_handler = _preserve_x11_error_handler()
             self._player = player_factory(**options)
+        except Exception as exc:
+            self._restore_video_display()
+            raise PlayerBackendError(f"MPV could not start. {exc}") from exc
+
+        try:
             initialize = getattr(self._player, "initialize", None)
             if callable(initialize):
                 initialize()
-        except Exception as exc:
-            raise PlayerBackendError(
-                "The MPV backend could not start. Make sure system libmpv is "
-                "installed and visible in PATH."
-            ) from exc
-
-        try:
             self.load(file_name)
         except Exception:
             self.close()
@@ -169,11 +199,18 @@ class MpvPlayerBackend:
         self._player.pause = True
 
     def close(self):
-        terminate = getattr(self._player, "terminate", None)
-        if callable(terminate):
-            terminate()
-        else:
-            self._player.command("quit")
+        try:
+            terminate = getattr(self._player, "terminate", None)
+            if callable(terminate):
+                terminate()
+            else:
+                self._player.command("quit")
+        finally:
+            self._restore_video_display()
+
+    def _restore_video_display(self):
+        if self._restore_x11_handler is not None:
+            self._restore_x11_handler()
 
     def get_time(self):
         time_pos = getattr(self._player, "time_pos", None)

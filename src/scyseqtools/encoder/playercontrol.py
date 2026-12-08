@@ -64,7 +64,7 @@ class PlayerControl(tkinter.LabelFrame):
     - a checkbox for setting regular playing
     """
 
-    def __init__(self, parent, file_name, application=None, window_id=None):
+    def __init__(self, parent, file_name, application=None, window_id=None, *, backend_name=None):
         """
         Creates player control buttons
         """
@@ -78,7 +78,8 @@ class PlayerControl(tkinter.LabelFrame):
         border_width = player_config.getint('borderwidth')
         ctrl_bg = player_config['background']
         relief = player_config['relief']
-        backend_name = configured_backend_name(player_config)
+        if backend_name is None:
+            backend_name = configured_backend_name(player_config)
         tkinter.LabelFrame.__init__(self, parent)
 
         self.configure(background=ctrl_bg, borderwidth=border_width, padx=12, pady=10,

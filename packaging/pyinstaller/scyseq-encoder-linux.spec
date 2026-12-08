@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 
 repo_root = Path(SPECPATH).parents[1]
@@ -24,8 +24,9 @@ a = Analysis(
     datas=[
         (str(src_dir / "scyseqtools" / "encoder" / "config.ini"), "scyseqtools/encoder"),
         *pymediainfo_datas,
+        *copy_metadata("mpv"),
     ],
-    hiddenimports=["platformdirs", "pymediainfo", "vlc", "PIL._tkinter_finder"],
+    hiddenimports=["platformdirs", "pymediainfo", "vlc", "mpv", "PIL._tkinter_finder"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -33,6 +34,9 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+# Use the system playback libraries and VLC's matching system plugins.
+playback_libraries = ("libmpv.so", "libvlc.so", "libvlccore.so")
+a.binaries = [entry for entry in a.binaries if not Path(entry[0]).name.startswith(playback_libraries)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

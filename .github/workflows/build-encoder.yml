@@ -5,6 +5,20 @@ on:
     tags:
       - "v*.*.*"
       - "[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Run ID of the Encoder tag build whose artifacts were tested
+        required: true
+        type: string
+      windows_playback_passed:
+        description: Windows standalone playback checks passed
+        required: true
+        type: boolean
+      ubuntu_playback_passed:
+        description: Ubuntu 22.04 standalone playback checks passed
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -12,6 +26,7 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.artifact_name }}
+    if: github.event_name == 'push'
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -56,7 +71,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,build]"
+          python -m pip install -e ".[dev,build,mpv]"
 
       - name: Run tests on Windows
         if: matrix.platform == 'windows'
@@ -158,8 +173,10 @@ jobs:
           retention-days: 14
 
   release:
-    name: Create GitHub Release
-    needs: checksums
+    name: Publish verified Encoder builds
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' &&
+      inputs.windows_playback_passed && inputs.ubuntu_playback_passed
     runs-on: ubuntu-22.04
 
     concurrency:
@@ -167,20 +184,40 @@ jobs:
       cancel-in-progress: false
 
     permissions:
+      actions: read
       contents: write
 
     steps:
+      - name: Verify the tag build completed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BUILD_RUN_ID}" | \
+            jq -e --arg sha "$GITHUB_SHA" '
+              (.path | split("@")[0]) == ".github/workflows/build-encoder.yml" and
+              .event == "push" and .head_sha == $sha and .conclusion == "success"
+            '
+
       - name: Download release assets
         uses: actions/download-artifact@v8
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
           path: release-files
           pattern: ScySeqTools-Encoder-*-${{ github.ref_name }}
           merge-multiple: true
 
-      - name: Show release files
+      - name: Verify both archives
         shell: bash
         run: |
-          ls -lah release-files
+          cd release-files
+          test -f "ScySeqTools-Encoder-windows-x64-${GITHUB_REF_NAME}.zip"
+          test -f "ScySeqTools-Encoder-ubuntu-22.04-x64-${GITHUB_REF_NAME}.tar.gz"
+          sha256sum --strict --check "ScySeqTools-Encoder-SHA256SUMS-${GITHUB_REF_NAME}.txt"
 
       - name: Create or update GitHub Release
         shell: bash

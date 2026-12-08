@@ -44,13 +44,13 @@ the version shown on the release page.
 
 **Windows**
 
-1. If you are using the Encoder, install 64-bit VLC in its default folder, `C:\Program Files\VideoLAN\VLC`. [Download VLC for Windows](https://www.videolan.org/vlc/download-windows.html)
+1. For VLC playback in the Encoder, install 64-bit VLC in `C:\Program Files\VideoLAN\VLC`. For MPV, install a 64-bit libmpv build, add the folder containing `libmpv-2.dll` or `mpv-2.dll` to `PATH`, then launch the Encoder. [VLC for Windows](https://www.videolan.org/vlc/download-windows.html) · [MPV builds](https://mpv.io/installation/)
 2. Right-click the downloaded ZIP and choose **Extract All**.
 3. In the extracted folder, double-click `ScySeq Encoder <version>.exe` or `ScySeq Analyser <version>.exe`. Windows may hide the `.exe` ending.
 
 **Ubuntu**
 
-1. If you are using the Encoder, install VLC and MediaInfo by running `sudo apt install vlc libmediainfo0v5` in a terminal.
+1. For the Encoder on Ubuntu 22.04, run `sudo apt install vlc libmediainfo0v5` for VLC playback or `sudo apt install libmpv1 libmediainfo0v5` for MPV. [Ubuntu libmpv1 package](https://packages.ubuntu.com/jammy/libmpv1)
 2. Right-click the downloaded archive and choose **Extract Here**.
 3. Open a terminal in the extracted folder. Type `./scyseq-encoder-` or `./scyseq-analyser-`, press **Tab** to complete the versioned filename, then press **Enter**. If you see “Permission denied”, open the file’s **Properties → Permissions**, enable **Allow executing file as program**, and try again.
 
@@ -76,8 +76,9 @@ Click **Save Project**. Put your recording in
 
 ### 3. Load the recording and start a session
 
-Choose **Start a new session**. In **Information**, click **Load** beside
-**Media file** and open your recording. Then click **Load** beside **Code file**
+Choose **Start a new session**. In **Information**, select **VLC** or **MPV**
+under **Player**, then click **Load** beside **Media file** and open your
+recording. Click **Load** beside **Code file**
 and open `movement.jod`. The media folder fills in the participant and session.
 Enter your name in **Rater** in the Coding framework and click **Start
 processing**. To record a new take as a registered rater, select that rater in
@@ -105,7 +106,8 @@ a label, and click **Record** to update the same file. Use **Save As…** beside
 ### 5. Reopen a saved session
 
 Choose **Back to main menu**, confirm, then choose **Retrieve a session**.
-Click **Load** beside **Data file** and open `P001_S001_R001_seq-001.cdx`. If the
+Choose a **Player**, then click **Load** beside **Data file** and open
+`P001_S001_R001_seq-001.cdx`. If the
 recording has moved, choose its current location when prompted. Click
 **Start processing** to see your last recorded label, then click **Play/Pause**
 to observe the next interval.

@@ -8,12 +8,21 @@ from tempfile import NamedTemporaryFile
 
 import platformdirs
 
+from scyseqtools.encoder.playerbackends import (
+    DEFAULT_BACKEND,
+    SUPPORTED_BACKENDS,
+    PlayerBackendError,
+    configured_backend_name,
+    normalize_backend_name,
+)
+
 
 APP_NAME = "ScySeqTools"
 APP_COMPONENT_NAME = "Encoder"
 CONFIG_FILENAME = "config.ini"
 CWD_FILENAME = "cwdfile.ini"
 LAYOUT_FILENAME = "encoder-layout"
+PLAYER_FILENAME = "encoder-player"
 VALID_ENCODER_LAYOUTS = ("embedded", "detached")
 
 
@@ -108,12 +117,16 @@ def load_encoder_config(cwd=None, required_sections=(), config_dir=None):
     return config
 
 
+def _read_state_value(filename):
+    try:
+        return (get_user_state_dir() / filename).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
 def get_encoder_layout(cwd=None):
     """Use the last selected layout, falling back to the configured layout."""
-    try:
-        remembered = (get_user_state_dir() / LAYOUT_FILENAME).read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeError):
-        remembered = None
+    remembered = _read_state_value(LAYOUT_FILENAME)
     if remembered in VALID_ENCODER_LAYOUTS:
         return remembered
 
@@ -132,13 +145,33 @@ def get_encoder_layout(cwd=None):
 
 def remember_encoder_layout(layout):
     """Atomically persist a successful layout change across launches."""
-    path = get_app_state_file_path(LAYOUT_FILENAME)
+    _write_state_value(LAYOUT_FILENAME, layout)
+
+
+def get_encoder_player(player_config):
+    """Use the last explicitly chosen player, falling back to config defaults."""
+    remembered = _read_state_value(PLAYER_FILENAME).lower()
+    if remembered in SUPPORTED_BACKENDS:
+        return remembered
+    try:
+        return configured_backend_name(player_config)
+    except PlayerBackendError:
+        return DEFAULT_BACKEND
+
+
+def remember_encoder_player(backend_name):
+    """Persist a player choice after its successful load."""
+    _write_state_value(PLAYER_FILENAME, normalize_backend_name(backend_name))
+
+
+def _write_state_value(filename, value):
+    path = get_app_state_file_path(filename)
     pending = None
     try:
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                 delete=False) as stream:
             pending = Path(stream.name)
-            stream.write(layout)
+            stream.write(value)
         pending.replace(path)
     finally:
         if pending is not None:

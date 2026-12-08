@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 
 repo_root = Path(SPECPATH).parents[1]
@@ -22,8 +22,9 @@ a = Analysis(
     datas=[
         (str(src_dir / "scyseqtools" / "encoder" / "config.ini"), "scyseqtools/encoder"),
         *pymediainfo_datas,
+        *copy_metadata("mpv"),
     ],
-    hiddenimports=["platformdirs", "pymediainfo", "vlc"],
+    hiddenimports=["platformdirs", "pymediainfo", "vlc", "mpv"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -31,6 +32,10 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+# The bundled binding loads a separately installed native library.
+a.binaries = [entry for entry in a.binaries if Path(entry[0]).name.lower() not in {
+    "mpv-1.dll", "mpv-2.dll", "libmpv-2.dll",
+}]
 pyz = PYZ(a.pure)
 
 exe = EXE(

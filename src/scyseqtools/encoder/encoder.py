@@ -360,7 +360,7 @@ class Application(ApplicationWindow):
 # Functions related to infoframe
 #-------------------------------
 
-    def make_media_player(self, fname, has_video=None):
+    def make_media_player(self, fname, has_video=None, *, backend_name=None):
         """Map the drawing surface before the backend starts playback."""
         if has_video is None:
             has_video = "Video" in U.media_track_types(fname)
@@ -382,6 +382,7 @@ class Application(ApplicationWindow):
                 window_id = self.video_surface.winfo_id()
             self.control = PlayerControl(
                 self._control_window.content_parent, fname, application=self, window_id=window_id,
+                backend_name=backend_name,
             )
             self._control_window.set_content(self.control)
         except Exception as error:
@@ -432,27 +433,33 @@ class Application(ApplicationWindow):
                 self.geometry("")
             self._place_session(self.detached_layout)
         except Exception as error:
-            for window in (self._coding_window, self._history_window):
-                if window is not None:
-                    window.destroy()
-            self.framework = self.coding_workspace = self._coding_window = None
-            self.code_history = self._history_window = None
-            self.container['code'] = {}
-            self._place_session(self.detached_layout)
+            self.close_coding_frame()
             tkinter.messagebox.showerror("Cannot load code file", str(error), parent=self)
             return False
         self.state['code_loaded'] = True
         return True
 
+    def close_coding_frame(self):
+        for window in (self._coding_window, self._history_window):
+            if window is not None:
+                window.destroy()
+        self.framework = self.coding_workspace = self._coding_window = None
+        self.code_history = self._history_window = None
+        self.state['code_loaded'] = False
+        self.container['code'] = {}
+        self._place_session(self.detached_layout)
+
     def restore_recording(self, record, recorded_steps):
+        times = record["times"]
+        sample_times_only = recorded_steps and len(times) == len(recorded_steps)
+        first_step = 1 if sample_times_only else 0
+        self.code_history.load(record["data"], {s: times[s - first_step] for s in sorted(recorded_steps)})
         self.container.update(record)
         self.recorded_steps = recorded_steps
-        self.control.times = self.container["times"]
-        sample_times_only = recorded_steps and len(self.control.times) == len(recorded_steps)
-        self.first_time_step = 1 if sample_times_only else 0
+        self.control.times = times
+        self.first_time_step = first_step
         self.framework.data = self.container["data"]
         self.framework.coding_comments = record["comments"]
-        self.code_history.load(self.framework.data, {s: self.step_time(s) for s in sorted(recorded_steps)})
 
     def step_time(self, step):
         """Translate a coding step to the timestamp in this session's original format."""

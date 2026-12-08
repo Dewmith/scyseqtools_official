@@ -112,7 +112,7 @@ def test_invalid_pair_identifies_the_recording(recordings, problem, message):
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
 def test_synchronization_selects_and_exports_from_loaded_recordings(
-    recordings, tmp_path, monkeypatch, capsys,
+    recordings, tmp_path, monkeypatch, capsys, check_open_export,
 ):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -128,15 +128,15 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
         (data_dir / file).write_text(json.dumps(record), encoding="utf-8")
 
     choose_folder = Mock(return_value=str(tmp_path))
-    show_error, show_info = Mock(), Mock()
+    show_error = Mock()
     monkeypatch.setattr("tkinter.filedialog.askdirectory", choose_folder)
     monkeypatch.setattr("tkinter.messagebox.showerror", show_error)
-    monkeypatch.setattr("tkinter.messagebox.showinfo", show_info)
     with capsys.disabled():
         app = Application()
     try:
         tool = app.synchronization_tool
         assert tool.launch_button.instate(["disabled"])
+        assert tool.footer.export_button.instate(["disabled"])
         app.get_directory()
         for variable in app.available.variables.values():
             variable.set(True)
@@ -174,7 +174,7 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
         assert {(row["Source site"], row["Source code"], row["Target site"], row["Target code"])
                 for row in rows} == {("Aidant", "Gaze", "Patient", "Movement")}
         assert float(rows[0]["Dir"]) == pytest.approx(2 / 9)
-        assert show_info.call_args.kwargs["message"] == str(destination)
+        check_open_export(tool.footer, destination.with_suffix(".html"))
 
         app.selected.variables[next(iter(recordings))].set(True)
         app.remove_selected_files()

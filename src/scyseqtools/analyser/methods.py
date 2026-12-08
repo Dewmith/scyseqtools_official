@@ -1,33 +1,27 @@
 """
 Module to deal with the methods exposed by symbolix
 """
-import tkinter
-import tkinter.filedialog
+from collections.abc import Callable
+import copy
+import csv
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+from io import StringIO
+import json
+from pathlib import Path
+import re
 from tkinter import messagebox
 
 import ttkbootstrap as ttk
 
-import pathlib
-
-import copy
-from datetime import datetime
-from functools import partial
-import json
-# import inspect
-import sys
-
-from scyseqtools.analyser.parameters import Parameter
 from scyseqtools.analyser.exports import SequenceExports, TableExport
 from scyseqtools.analyser.output_files import output_path, write_lines, write_outputs
 from scyseqtools.analyser.pairing import Track
-from scyseqtools.analyser.save_dialog import resolve_destinations
+from scyseqtools.analyser.parameters import Parameter
+from scyseqtools.analyser.reports import AnalysisResult, report_start, report_table
+from scyseqtools.analyser.resultpanel import ExportFooter, scrollable_page
 from scyseqtools.analyser.visualizations import INDEPENDENCE, set_choices
-# import utils as U
-# import symbolix
-
-# SEQ_EXT = '.json'
-TABLE_EXT = '.csv'
-SEP = ';'
 
 
 def _as_codix_writer_sequences(dico_seqs):
@@ -89,6 +83,35 @@ def write_codix_export(fname, dico_seqs, source_metadata=None):
         json.dump(container, datafile)
 
 
+def _export_filename(filename):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", filename)
+
+
+@dataclass(frozen=True)
+class _CodixReport:
+    title: str
+    filename: str
+    files: list[tuple[str, str, Callable[[Path], None]]]
+
+    def output_groups(self, folder):
+        codix = [(output_path(folder, filename),) for _, filename, _ in self.files]
+        return [*codix, (output_path(folder, self.filename),)]
+
+    def write(self, _folder, *, destinations):
+        *codix, report = destinations
+        outputs, rows = [], []
+        for destination, (source, _, write) in zip(codix, self.files, strict=True):
+            outputs.append((destination, write))
+            rows.append((source, destination.path.name))
+        outputs.append((report, partial(write_lines, lines=self._html(rows), newline="")))
+        write_outputs(outputs)
+
+    def _html(self, rows):
+        yield from report_start(self.title)
+        yield from report_table(("Source recording", "CDX output"), rows, caption="Exported recordings")
+        yield '</main></html>'
+
+
 class Method():
     """
     Main class to represent the methods exposed by symbolix
@@ -104,7 +127,11 @@ class Method():
         self.parameters = []
 
         self.name = name
-        self.tab = parent.notebook.add(self.name.replace('_', ' ').title())
+        self.title = name.replace('_', ' ').title()
+        page = parent.notebook.add(self.title)
+        self.footer = ExportFooter(page)
+        self.footer.pack(side="bottom", fill="x", pady=(6, 0))
+        self.tab = scrollable_page(page)
         self.parent = parent
         doc_lines = meth.__doc__
         self.method = meth
@@ -117,8 +144,6 @@ class Method():
 
         for param in args.items():
             par = Parameter(*param, self)
-#            par.frame.grid(column=int(status['optional']),
-#                           row=status['def_order']+2)
             par.frame.grid(sticky='ew', pady=(0, 6))
             self.parameters.append(par)
 
@@ -148,44 +173,36 @@ class Method():
                                                    dialog_parent=self.tab)
 
     def launch(self):
-        """
-        Run the analysis and save its explicit table or sequence-export result.
-        """
-        in_params = {param.name: param.get() for param in self.parameters}
-
-        print(in_params)
-        # print(inspect.signature(self.method))
-        output = self.method(self.method, **in_params)
-        print(output)
-
-#        output = self.client.call_method(method, **in_params)
-#        try:
-#            result = output.response_dict['result']
-#        except KeyError:
-#            print(output.response_body)
-
-        if isinstance(output, TableExport):
-            files = [(output.filename, partial(write_lines, lines=output.lines))]
-        elif isinstance(output, SequenceExports):
-            files = [(export.filename, partial(write_codix_export, dico_seqs=export.sequences_by_site,
-                                               source_metadata=self._source_metadata(index)))
-                     for index, export in enumerate(output.files)]
-        else:
-            raise TypeError(f'Unsupported analysis result type: {type(output).__name__}')
-
+        """Calculate a result and offer to export it."""
         try:
-            initialdir = pathlib.Path(self.parent.cwd) / self.name
-            initialdir.mkdir(exist_ok=True)
-            outdir = tkinter.filedialog.askdirectory(parent=self.parent, initialdir=str(initialdir),
-                                                     mustexist=True)
-            if not outdir:
-                return
-            groups = [(output_path(outdir, name),) for name, _ in files]
-            destinations = resolve_destinations(self.parent, groups)
-            if destinations is not None:
-                write_outputs(zip(destinations, (write for _, write in files)))
-        except (OSError, ValueError) as exc:
-            messagebox.showerror("Could not complete export", str(exc), parent=self.parent)
+            if not self.selected_files:
+                raise ValueError("Load at least one recording.")
+            in_params = {param.name: param.get() for param in self.parameters}
+            result = self._report(self.method(self.method, **in_params))
+        except (IndexError, KeyError):
+            messagebox.showerror("Could not run analysis", "Select a site and code for each sequence.",
+                                 parent=self.tab)
+            return
+        except (ArithmeticError, TypeError, ValueError, csv.Error) as exc:
+            messagebox.showerror("Could not run analysis", str(exc), parent=self.tab)
+            return
+
+        self.footer.set_result(result, Path(self.parent.cwd) / self.name)
+        self.footer.export()
+
+    def _report(self, output):
+        if isinstance(output, TableExport):
+            with StringIO("".join(output.lines), newline="") as stream:
+                headers, *rows = csv.reader(stream, delimiter=";")
+            return AnalysisResult(self.title, _export_filename(output.filename), headers, rows, [])
+        if isinstance(output, SequenceExports):
+            files = []
+            for source, export in zip(self.selected_files, output.files, strict=True):
+                writer = partial(write_codix_export, dico_seqs=export.sequences_by_site,
+                                 source_metadata=self.metadata.get(source))
+                files.append((source, _export_filename(export.filename), writer))
+            return _CodixReport(self.title, f"{self.name}_report.html", files)
+        raise TypeError(f"Unsupported analysis result type: {type(output).__name__}")
 
     def update_state(self, state):
         """
@@ -201,13 +218,3 @@ class Method():
         if self.name == "mutual_information":
             set_choices(self.graph_recording, self.selected_files)
             self.graph_button.state(["!disabled"] if self.selected_files else ["disabled"])
-
-    def _source_metadata(self, index):
-        """
-        Return metadata for the source file that produced an output row.
-        """
-        try:
-            fname = self.selected_files[index]
-        except (AttributeError, IndexError):
-            return None
-        return self.metadata.get(fname)

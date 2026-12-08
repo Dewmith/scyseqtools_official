@@ -13,8 +13,9 @@ from matplotlib.ticker import MaxNLocator
 
 from scyseq import Sequence
 from scyseq.information import mutual_information
-from scyseqtools.analyser.graph_viewer import GraphViewer
+from scyseqtools.analyser.graph_viewer import GraphReport, GraphViewer, choose_graph_file
 from scyseqtools.analyser.pairing import Track, validate_pair
+from scyseqtools.analyser.resultpanel import ExportFooter
 
 
 SCATTER = "Sequence scatter"
@@ -104,6 +105,10 @@ def comparison_figure(graph_type, seq1, seq2, first, second, metadata):
     axes = figure.subplots()
     plotter(seq1, seq2, ax=axes, xlabel=first.label, ylabel=second.label,
             title=title, labelsize=10, titlesize=13, **options)
+    if graph_type == INDEPENDENCE and (legend := axes.get_legend()) is not None:
+        axes.legend(legend.get_lines(), [label.get_text() for label in legend.get_texts()],
+                    title=legend.get_title().get_text(), loc="center left",
+                    bbox_to_anchor=(1, 0.5), frameon=False)
     axes.tick_params(axis="x", labelrotation=35)
     for tick in axes.get_xticklabels():
         tick.set_ha("right")
@@ -135,7 +140,7 @@ def set_choices(selector, values):
 
 class TrackSelector(ttk.LabelFrame):
     def __init__(self, parent, text, on_change):
-        super().__init__(parent, text=text, style="Section.TLabelframe", padding=8)
+        super().__init__(parent, text=text, style="Section.TLabelframe", padding=6)
         self.data = {}
         self.on_change = on_change
         self.columnconfigure(0, weight=1)
@@ -169,6 +174,13 @@ class TrackSelector(ttk.LabelFrame):
             return Track(filename, site, code)
         return None
 
+    def select(self, track):
+        self.file.set(track.filename)
+        self._update_sites()
+        self.site.set(track.site)
+        self._update_codes()
+        self.code.set(track.code)
+
 
 class VisualizationsTool:
     def __init__(self, parent):
@@ -178,22 +190,28 @@ class VisualizationsTool:
         self.viewer = None
         self.viewed_files = set()
         self.tab = parent.notebook.add("Visualizations")
-        controls = ttk.Frame(self.tab, padding=10)
+        controls = ttk.Frame(self.tab, padding=(10, 4))
         controls.pack(fill="x")
-        controls.columnconfigure(0, weight=1)
-        ttk.Label(controls, text="Graph type").grid(row=0, column=0, sticky="w")
+        controls.columnconfigure(3, weight=1)
+        ttk.Label(controls, text="Graph type").grid(row=0, column=0, padx=(0, 8), sticky="w")
         self.graph_type = ttk.Combobox(controls, values=tuple(GRAPH_TYPES), state="readonly",
                                        width=35)
         self.graph_type.current(0)
-        self.graph_type.grid(row=1, column=0, pady=(0, 8), sticky="w")
+        self.graph_type.grid(row=0, column=1, sticky="w")
         self.graph_type.bind("<<ComboboxSelected>>", self._update_graph_type)
         self.first = TrackSelector(controls, "Track", self._update_button)
-        self.first.grid(row=2, column=0, sticky="ew")
+        self.first.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(6, 0))
         self.second = TrackSelector(controls, "Track 2", self._update_button)
-        self.second.grid(row=3, column=0, sticky="ew", pady=(5, 0))
+        self.second.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(5, 0))
         self.view_button = ttk.Button(controls, text="View graph", command=self.show_graph,
                                       bootstyle="primary")
-        self.view_button.grid(row=4, column=0, pady=(8, 0), sticky="w")
+        self.view_button.grid(row=0, column=2, padx=(8, 0), sticky="w")
+        self.toolbar_area = ttk.Frame(controls)
+        self.toolbar_area.grid(row=0, column=3, padx=(8, 0), sticky="ew")
+        self.footer = ExportFooter(self.tab, choose_destination=choose_graph_file)
+        self.footer.pack(side="bottom", fill="x", padx=10, pady=(6, 0))
+        self.graph_area = ttk.Frame(self.tab)
+        self.graph_area.pack(fill="both", expand=True, padx=10)
         self._update_graph_type()
 
     def update_state(self, state):
@@ -203,6 +221,9 @@ class VisualizationsTool:
         self.second.update_state(state)
         if self.viewer is not None and not self.viewed_files.issubset(self.data):
             self.viewer.destroy()
+            self.viewer = None
+            self.viewed_files.clear()
+            self.footer.set_result(None)
 
     def _update_graph_type(self, event=None):
         paired = self.graph_type.get() in PAIRED_GRAPHS
@@ -246,11 +267,7 @@ class VisualizationsTool:
                 description = f"{graph_type} by zero-based sample index. State labels are {states}."
                 tracks = (first,)
 
-            viewer = GraphViewer(
-                self.parent, figure, title=title, description=description,
-                filename=_graph_svg_filename(graph_type, tracks),
-                directory=self.parent._loaded_directory,
-            )
+            viewer = GraphViewer(self.graph_area, figure, self.toolbar_area, paired=len(tracks) == 2)
         except (RuntimeError, TclError, ValueError) as exc:
             messagebox.showerror("Could not view graph", str(exc), parent=dialog_parent or self.tab)
             return
@@ -258,10 +275,14 @@ class VisualizationsTool:
         if self.viewer is not None:
             self.viewer.destroy()
         self.viewer = viewer
+        viewer.pack(fill="both", expand=True)
         self.viewed_files = {track.filename for track in tracks}
-        viewer.bind("<Destroy>", self._viewer_destroyed, add="+")
-
-    def _viewer_destroyed(self, event):
-        if event.widget is self.viewer:
-            self.viewer = None
-            self.viewed_files.clear()
+        report = GraphReport(figure, title, description, _graph_svg_filename(graph_type, tracks))
+        self.footer.set_result(report, self.parent._loaded_directory)
+        if dialog_parent is not None:
+            self.graph_type.set(graph_type)
+            self.first.select(first)
+            if second is not None:
+                self.second.select(second)
+            self._update_graph_type()
+            self.parent.notebook.selectpage("Visualizations")

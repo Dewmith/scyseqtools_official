@@ -1,7 +1,9 @@
+import gc
 from html import unescape
 import json
 import os
 import sys
+from tkinter import Frame, Toplevel
 from types import SimpleNamespace
 from unittest.mock import Mock
 from xml.etree import ElementTree
@@ -233,7 +235,9 @@ def test_failed_svg_save_preserves_destination(monkeypatch, tmp_path):
 
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
-def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypatch, capsys):
+def test_inline_graph_resizes_exports_and_clears(
+    recordings, tmp_path, monkeypatch, capsys, check_open_export,
+):
     project = tmp_path / "project"
     project.mkdir()
     data_dir = recordings.rename(project / "data")
@@ -241,7 +245,9 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         app = Application()
     try:
         tool = app.visualizations_tool
+        footer = tool.footer
         assert tool.view_button.instate(["disabled"])
+        assert footer.export_button.instate(["disabled"])
         monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **kw: str(project))
         app.get_directory()
         for variable in app.available.variables.values():
@@ -253,11 +259,23 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         assert tool.first.site.get() == "Site one"
         assert tool.first.code.get() == "Body motion"
 
+        destination = tmp_path / "export.svg"
+        ask = Mock(side_effect=["", str(tmp_path / "missing folder" / "export.svg"),
+                               str(destination)])
+        error = Mock()
+        monkeypatch.setattr(graph_viewer.filedialog, "asksaveasfilename", ask)
+        monkeypatch.setattr("tkinter.messagebox.showerror", error)
         figure_numbers = viz.plt.get_fignums()
+        windows = {child for child in app.winfo_children() if isinstance(child, Toplevel)}
         tool.view_button.invoke()
         first = tool.viewer
-        assert first.winfo_exists()
+        assert first.master is tool.graph_area
+        assert first.winfo_toplevel() is app
         assert first.canvas.toolbar.mode == ""
+        assert footer.pending and footer.status.cget("text") == "Not exported"
+        assert footer.open_report.instate(["disabled"])
+        assert {child for child in app.winfo_children() if isinstance(child, Toplevel)} == windows
+        ask.assert_not_called()
 
         tool.first.site.current(1)
         tool.first.site.event_generate("<<ComboboxSelected>>")
@@ -271,6 +289,16 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         toolbar = viewer.canvas.toolbar
         assert tool.first.code.get() == "Look: direction"
         assert "Site two" in axes.get_title()
+
+        canvas = viewer.canvas.get_tk_widget()
+        app.geometry("900x640")
+        app.update()
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        app.geometry("760x530")
+        app.update()
+        assert canvas.winfo_width() < width and canvas.winfo_height() < height
+        assert footer.winfo_rooty() >= canvas.winfo_rooty() + canvas.winfo_height()
+
         initial_limits = axes.get_xlim()
         toolbar.push_current()
         toolbar.pan()
@@ -283,20 +311,15 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         toolbar.home()
         assert axes.get_xlim() == initial_limits
 
-        destination = tmp_path / "export.svg"
-        ask = Mock(side_effect=["", str(tmp_path / "missing folder" / "export.svg"),
-                               str(destination)])
-        error = Mock()
-        monkeypatch.setattr(graph_viewer.filedialog, "asksaveasfilename", ask)
-        monkeypatch.setattr(graph_viewer.messagebox, "showerror", error)
-        viewer.export()
+        assert not footer.export()
         assert viewer.winfo_exists()
         error.assert_not_called()
         assert ask.call_args.kwargs["initialdir"] == str(data_dir)
-        viewer.export()
+        assert not footer.export()
         error.assert_called_once()
-        assert viewer.winfo_exists()
-        viewer.export()
+        assert footer.status.cget("text") == "Export incomplete"
+        assert footer.open_folder.instate(["disabled"])
+        assert viewer.winfo_exists() and footer.export()
         assert ElementTree.parse(destination).findtext(
             "svg:title", namespaces=SVG_NS) == axes.get_title()
         assert ask.call_args.kwargs["initialfile"] == (
@@ -304,29 +327,43 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
         )
 
         assert ask.call_args.kwargs["confirmoverwrite"] is False
-        destination.write_text("existing graph")
+        report = destination.with_suffix(".html")
+        check_open_export(footer, report)
+        assert 'src="export.svg"' in report.read_text(encoding="utf-8")
+        original_svg = destination.read_bytes()
+        original_report = report.read_bytes()
         ask.side_effect = None
         ask.return_value = str(destination)
         conflict = Mock(side_effect=lambda parent, names, existing, replace, rename:
-                        SimpleNamespace(result=rename("new graph")))
+                        SimpleNamespace(result=rename("new graph #1")))
         monkeypatch.setattr(save_dialog, "_SaveConflictDialog", conflict)
-        viewer.export()
+        assert footer.export()
         conflict.assert_called_once()
-        assert destination.read_text() == "existing graph"
-        renamed = destination.with_name("new graph.svg")
+        assert destination.read_bytes() == original_svg
+        assert report.read_bytes() == original_report
+        renamed = destination.with_name("new graph #1.svg")
         assert ElementTree.parse(renamed).findtext("svg:title", namespaces=SVG_NS) == axes.get_title()
+        renamed_report = renamed.with_suffix(".html")
+        assert 'src="new%20graph%20%231.svg"' in renamed_report.read_text(encoding="utf-8")
+        check_open_export(footer, renamed_report)
 
-        app.tk.call(viewer.protocol("WM_DELETE_WINDOW"))
-        app.update()
-        assert tool.viewer is None
-        assert app.winfo_exists()
-        assert viz.plt.get_fignums() == figure_numbers
+        ask.return_value = ""
+        assert not footer.export()
+        assert footer.report_path == renamed_report
+        with monkeypatch.context() as scoped:
+            scoped.setattr(visualizations, "sequence_figure", Mock(side_effect=ValueError("Invalid graph")))
+            tool.view_button.invoke()
+        assert tool.viewer is viewer
+        assert footer.report_path == renamed_report
 
-        tool.view_button.invoke()
         app.selected.variables["Recording 1.cdx"].set(True)
         app.remove_selected_files()
         app.update()
         assert tool.viewer is None
+        assert not viewer.winfo_exists()
+        assert footer.export_button.instate(["disabled"])
+        assert footer.open_report.instate(["disabled"])
+        assert viz.plt.get_fignums() == figure_numbers
         assert tool.first.file.get() == "Recording 2.cdx"
         assert tool.first.site.get() == "Site two"
         assert tool.first.code.get() == "Look: direction"
@@ -338,7 +375,7 @@ def test_viewer_opens_exports_replaces_and_closes(recordings, tmp_path, monkeypa
 
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
-def test_pair_selection_and_mutual_information_shortcut_share_viewer(
+def test_pair_selection_and_mutual_information_shortcut_share_inline_viewer(
     recordings, monkeypatch, capsys
 ):
     with capsys.disabled():
@@ -364,6 +401,7 @@ def test_pair_selection_and_mutual_information_shortcut_share_viewer(
         tool.view_button.invoke()
         assert tool.viewed_files == {"Recording 1.cdx", "Recording 2.cdx"}
         grid = tool.viewer
+        assert grid.winfo_toplevel() is app
         app.selected.variables["Recording 2.cdx"].set(True)
         app.remove_selected_files()
         assert not grid.winfo_exists()
@@ -379,16 +417,67 @@ def test_pair_selection_and_mutual_information_shortcut_share_viewer(
         assert method.graph_recording.get() == "Recording 1.cdx"
         method.graph_button.invoke()
         viewer = tool.viewer
+        assert app.notebook.getcurselection() == "Visualizations"
+        assert tool.graph_type.get() == visualizations.INDEPENDENCE
+        assert tool.first.get() == Track("Recording 1.cdx", "Site one", "Body motion")
+        assert tool.second.get() == Track("Recording 1.cdx", "Site two", "Look: direction")
         axes = viewer.canvas.figure.axes[0]
         assert "Mutual information = 0.636514 nats" in axes.get_title()
         assert axes.get_xlabel() == "Recording 1.cdx · Site one / Body motion"
         assert axes.get_ylabel() == "Recording 1.cdx · Site two / Look: direction"
 
+        wheel_binding = app.bind("<MouseWheel>", Mock(), add="+")
+        destroy_binding = app.bind("<Destroy>", Mock(), add="+")
+        for graph_type, (_, prefix) in visualizations.GRAPH_TYPES.items():
+            previous = tool.viewer
+            tool.graph_type.set(graph_type)
+            tool.graph_type.event_generate("<<ComboboxSelected>>")
+            tool.view_button.invoke()
+            app.update()
+            assert not previous.winfo_exists()
+            assert tool.viewer.canvas.get_tk_widget().winfo_ismapped()
+            assert tool.viewer.winfo_toplevel() is app
+            assert tool.graph_area.winfo_children() == [tool.viewer]
+            assert tool.footer.result.filename.startswith(prefix + "_")
+        gc.collect()
+        Frame(app).destroy()
+        app.event_generate("<MouseWheel>", delta=120)
+        assert wheel_binding in app.bind("<MouseWheel>")
+        assert destroy_binding in app.bind("<Destroy>")
+
+        filename = "P001/S001/Rater 1/P001_S001_R001_seq-001.cdx"
+        tool.update_state({"files": [filename], "data": {filename: tool.data["Recording 1.cdx"]}})
+        tool.second.site.set("Site two")
+        tool.second.site.event_generate("<<ComboboxSelected>>")
+        for graph_type in visualizations.PAIRED_GRAPHS:
+            tool.graph_type.set(graph_type)
+            tool.graph_type.event_generate("<<ComboboxSelected>>")
+            tool.view_button.invoke()
+            canvas = tool.viewer.canvas
+            axes = canvas.figure.axes[0]
+            for size in ("760x530", "640x420"):
+                app.geometry(size)
+                app.update()
+                assert canvas.get_tk_widget().winfo_ismapped()
+                assert tool.footer.winfo_ismapped()
+                assert axes.get_ylabel() == "Track 2"
+                renderer = canvas.get_renderer()
+                for label in (axes.xaxis.label, axes.yaxis.label):
+                    bounds = label.get_window_extent(renderer)
+                    assert 0 <= bounds.y0 < bounds.y1 <= canvas.figure.bbox.height
+                    assert 0 <= bounds.x0 < bounds.x1 <= canvas.figure.bbox.width
+                legend = axes.get_legend()
+                if legend is not None:
+                    bounds = legend.get_window_extent(renderer)
+                    assert axes.bbox.x1 <= bounds.x0 < bounds.x1 <= canvas.figure.bbox.width
+
+        app.geometry("1096x1000")
+        app.update()
+        assert axes.get_ylabel() == tool.second.get().label
+        assert filename in tool.footer.result.title
         tool.graph_type.set(visualizations.BARCODE)
         tool.graph_type.event_generate("<<ComboboxSelected>>")
-        tool.view_button.invoke()
-        assert not viewer.winfo_exists()
-        assert tool.viewer.filename.startswith("state-barcode_")
+        app.update()
         assert not tool.second.winfo_ismapped()
     finally:
         app.destroy()

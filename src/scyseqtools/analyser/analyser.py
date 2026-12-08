@@ -429,9 +429,20 @@ class Application(ApplicationWindow):
                 highlightbackground=colors.bg,
             )
 
+    def unbind(self, sequence, funcid=None):
+        if funcid is None:
+            return super().unbind(sequence)
+        # Older Tkinter versions clear the whole event binding when a canvas
+        # removes its callback. Keep the other listeners on this window.
+        prefix = f'if {{"[{funcid} '
+        bindings = self.bind(sequence).splitlines(keepends=True)
+        self.tk.call("bind", self._w, sequence,
+                     "".join(line for line in bindings if not line.startswith(prefix)))
+        self.deletecommand(funcid)
+
     def request_exit(self):
-        panels = [self.kappa_tool.panel, self.statistics_tool.panel]
-        if release_results(panels, self, "exit"):
+        footers = [self.kappa_tool.panel.footer, self.statistics_tool.panel.footer]
+        if release_results(footers, self, "exit"):
             self.destroy()
 
     def _update_methods(self, appstate):

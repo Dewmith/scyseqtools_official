@@ -3,12 +3,10 @@ Synchronization likelihood and direction support for the analyser GUI.
 """
 
 import csv
-from functools import partial
 import io
 from pathlib import Path
 import re
 import tkinter
-import tkinter.filedialog
 import tkinter.messagebox
 
 import Pmw
@@ -17,9 +15,9 @@ import ttkbootstrap as ttk
 from scyseq.information import mutual_information
 from scyseq.recurrence import mcr, synchronization_likelihood
 from scyseqtools.analyser.kappa import common_codes_by_site
-from scyseqtools.analyser.output_files import output_path, write_lines, write_outputs
 from scyseqtools.analyser.pairing import Track, validate_pair
-from scyseqtools.analyser.save_dialog import resolve_destinations
+from scyseqtools.analyser.reports import AnalysisResult
+from scyseqtools.analyser.resultpanel import ExportFooter
 
 
 TABLE_EXT = ".csv"
@@ -148,6 +146,9 @@ class SynchronizationTool:
             self.tab, text="Compute synchronization", command=self.launch, bootstyle="primary",
         )
         self.launch_button.grid(column=0, row=3, sticky="w", pady=(6, 0))
+        self.tab.rowconfigure(4, weight=1)
+        self.footer = ExportFooter(self.tab)
+        self.footer.grid(column=0, row=5, sticky="w", pady=(6, 0))
         self._update_launch_state()
 
     def _add_track_selector(self, parent, role, column):
@@ -244,7 +245,7 @@ class SynchronizationTool:
 
     def launch(self):
         """
-        Compute synchronization metrics and write a CSV into the output folder.
+        Compute synchronization metrics and offer to export them.
         """
         source = self._selected_value(self.source_site)
         target = self._selected_value(self.target_site)
@@ -268,37 +269,7 @@ class SynchronizationTool:
             )
             return
 
-        initialdir = Path(self.parent.cwd) / OUTPUT_DIR
-        try:
-            initialdir.mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            tkinter.messagebox.showerror(
-                title="Could not create output folder",
-                message=str(exc),
-            )
-            return
-
-        outdir = tkinter.filedialog.askdirectory(parent=self.parent, initialdir=str(initialdir),
-                                                 mustexist=True)
-        if not outdir:
-            return
-
-        try:
-            filename = synchronization_filename(source, target, source_code, target_code)
-            path = output_path(outdir, filename)
-            destinations = resolve_destinations(self.parent, [(path,)])
-            if destinations is None:
-                return
-            destination, = destinations
-            write = partial(write_lines, lines=to_csv_lines(headers, rows), newline="")
-            write_outputs([(destination, write)])
-        except (OSError, ValueError) as exc:
-            tkinter.messagebox.showerror(
-                title="Could not write synchronization CSV",
-                message=str(exc),
-                parent=self.parent,
-            )
-            return
-
-        tkinter.messagebox.showinfo(title="Synchronization CSV written",
-                                    message=str(destination.path), parent=self.parent)
+        filename = synchronization_filename(source, target, source_code, target_code)
+        result = AnalysisResult("Synchronization", filename, headers, rows, [])
+        self.footer.set_result(result, Path(self.parent.cwd) / OUTPUT_DIR)
+        self.footer.export()

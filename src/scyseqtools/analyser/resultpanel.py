@@ -1,4 +1,4 @@
-"""Preview, navigation and export controls shared by graphical analysis tabs."""
+"""Preview and export controls shared by the analysis tabs."""
 
 from decimal import Decimal
 from pathlib import Path
@@ -36,12 +36,94 @@ def release_results(panels, parent, action):
     return not decision or all(p.export() for p in pending)
 
 
+def _choose_output_folder(parent, initialdir, _result):
+    initialdir.mkdir(exist_ok=True, parents=True)
+    return filedialog.askdirectory(parent=parent, initialdir=str(initialdir), mustexist=True)
+
+
+class ExportFooter(ttk.Frame):
+    """Keep the current result and its last successful export in one tab.
+
+    Results provide destination groups with the HTML report last and write
+    the files to the destinations returned by the conflict dialog.
+    """
+
+    def __init__(self, master, *, choose_destination=_choose_output_folder):
+        super().__init__(master)
+        self._choose_destination = choose_destination
+        self.status = ttk.Label(self)
+        self.status.pack(side="left", padx=4)
+        self.export_button = ttk.Button(self, text="Export", command=self.export, style="primary.TButton")
+        self.export_button.pack(side="left", padx=(0, 4))
+        self.open_report = ttk.Button(self, text="Open report", command=lambda: self._open(False))
+        self.open_folder = ttk.Button(self, text="Open output folder", command=lambda: self._open(True))
+        for button in (self.open_report, self.open_folder):
+            button.pack(side="left", padx=(0, 4))
+        self.set_result(None)
+
+    @property
+    def pending(self):
+        return self.result is not None and self.report_path is None
+
+    def set_result(self, result, initialdir=None):
+        self.result = result
+        self.initialdir = Path(initialdir) if initialdir is not None else Path.home()
+        self._show_export_state("Not exported" if result is not None else "")
+        self.export_button.state(["!disabled"] if result is not None else ["disabled"])
+
+    def _show_export_state(self, status, report=None):
+        self.report_path = report
+        self.folder = report.parent if report is not None else None
+        self.status.configure(text=status)
+        self.export_button.configure(text="Export again" if report is not None else "Export")
+        for button in (self.open_report, self.open_folder):
+            button.state(["!disabled"] if report is not None else ["disabled"])
+
+    def export(self):
+        result = self.result
+        if result is None:
+            return False
+        parent = self.winfo_toplevel()
+        folder = None
+        try:
+            chosen = self._choose_destination(parent, self.folder or self.initialdir, result)
+            if not chosen:
+                return False
+            groups = result.output_groups(Path(chosen))
+            folder = groups[-1][-1].parent
+            destinations = resolve_destinations(parent, groups)
+            if destinations is None:
+                return False
+            result.write(folder, destinations=destinations)
+        except (OSError, RuntimeError, ValueError) as exc:
+            if self.folder is None or self.folder == folder:
+                self._show_export_state("Export incomplete")
+            messagebox.showerror("Could not complete export", str(exc), parent=parent)
+            return False
+        self._show_export_state("Exported", destinations[-1].path)
+        return True
+
+    def _open(self, directory):
+        path = self.folder if directory else self.report_path
+        if path is None:
+            return
+        try:
+            if not (path.is_dir() if directory else path.is_file()):
+                raise FileNotFoundError(path)
+            if not directory:
+                if not webbrowser.open(path.resolve().as_uri()):
+                    raise OSError("Could not start your web browser.")
+            elif sys.platform == "win32":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+        except (OSError, webbrowser.Error) as exc:
+            messagebox.showerror("Could not open output", str(exc), parent=self.winfo_toplevel())
+
+
 class ResultPanel(ttk.LabelFrame):
     def __init__(self, master):
         super().__init__(master, text="Latest result", style="Section.TLabelframe", padding=8)
-        self.result = None
-        self.folder = None
-        self.report_path = None
         self.window = None
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
@@ -73,16 +155,8 @@ class ResultPanel(ttk.LabelFrame):
         self.tree.grid(row=5, column=0, sticky="ew", pady=(4, 0))
         self._scrollbars(self.tree, 5)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._select_row())
-        actions = ttk.Frame(self)
-        actions.grid(row=7, column=0, sticky="w", pady=(6, 0))
-        self.status = ttk.Label(actions)
-        self.status.pack(side="left", padx=4)
-        self.export_button = ttk.Button(actions, text="Export", command=self.export, style="primary.TButton")
-        self.export_button.pack(side="left", padx=(0, 4))
-        self.open_report = ttk.Button(actions, text="Open report", command=lambda: self._open(False))
-        self.open_folder = ttk.Button(actions, text="Open output folder", command=lambda: self._open(True))
-        for button in (self.open_report, self.open_folder):
-            button.pack(side="left", padx=(0, 4))
+        self.footer = ExportFooter(self)
+        self.footer.grid(row=7, column=0, sticky="w", pady=(6, 0))
 
     def _scrollbars(self, widget, row):
         horizontal = ttk.Scrollbar(self, orient="horizontal", command=widget.xview)
@@ -92,16 +166,13 @@ class ResultPanel(ttk.LabelFrame):
         widget.configure(xscrollcommand=horizontal.set, yscrollcommand=vertical.set)
 
     @property
-    def pending(self):
-        return self.result is not None and self.folder is None
+    def result(self):
+        return self.footer.result
 
     def present(self, result, initialdir):
-        if not release_results([self], self.winfo_toplevel(), "replace"):
+        if not release_results([self.footer], self.winfo_toplevel(), "replace"):
             return
-        self.result = result
-        self.initialdir = Path(initialdir)
-        self.folder = None
-        self.report_path = None
+        self.footer.set_result(result, initialdir)
         self.tree.delete(*self.tree.get_children())
         # Tk column identifiers must be unique, even when source labels repeat.
         columns = result.headers
@@ -121,13 +192,9 @@ class ResultPanel(ttk.LabelFrame):
         self.tree.xview_moveto(0)
         self.tree.yview_moveto(0)
         self._select_row()
-        self.status.configure(text="Not exported")
-        self.export_button.configure(text="Export")
-        self.open_report.state(["disabled"])
-        self.open_folder.state(["disabled"])
         self.grid()
         self.update_idletasks()
-        self.export()
+        self.footer.export()
 
     def _group(self):
         return self.result.details[int(self.tree.selection()[0])]
@@ -176,51 +243,3 @@ class ResultPanel(ttk.LabelFrame):
             items = self.canvas.find_overlapping(x, y, x, y)
             self.readout.configure(text=next((self.descriptions[i] for i in reversed(items)
                                               if i in self.descriptions), ""))
-
-    def export(self):
-        parent = self.winfo_toplevel()
-        folder = None
-        try:
-            initial = self.folder or self.initialdir
-            initial.mkdir(exist_ok=True, parents=True)
-            chosen = filedialog.askdirectory(parent=parent, initialdir=str(initial), mustexist=True)
-            if not chosen:
-                return False
-            folder = Path(chosen)
-            destinations = resolve_destinations(parent, [self.result.paths(folder)])
-            if destinations is None:
-                return False
-            self.result.write(folder, destinations=destinations)
-        except (OSError, ValueError) as exc:
-            if self.folder is None or self.folder == folder:
-                self.folder = None
-                self.report_path = None
-                self.status.configure(text="Export incomplete")
-                self.open_report.state(["disabled"])
-                self.open_folder.state(["disabled"])
-            messagebox.showerror("Could not complete export", str(exc), parent=parent)
-            return False
-        self.folder = folder
-        self.report_path = destinations[1].path
-        self.status.configure(text="Exported")
-        self.export_button.configure(text="Export again")
-        self.open_report.state(["!disabled"])
-        self.open_folder.state(["!disabled"])
-        return True
-
-    def _open(self, directory):
-        path = self.folder if directory else self.report_path
-        if path is None:
-            return
-        try:
-            if not path.exists():
-                raise FileNotFoundError(path)
-            if not directory:
-                if not webbrowser.open(path.resolve().as_uri()):
-                    raise OSError("Could not start your web browser.")
-            elif sys.platform == "win32":
-                os.startfile(path)
-            else:
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
-        except OSError as exc:
-            messagebox.showerror("Could not open output", str(exc), parent=self.winfo_toplevel())

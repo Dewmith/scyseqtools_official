@@ -1,4 +1,36 @@
+import sys
+from unittest.mock import Mock
+
 import pytest
+
+
+@pytest.fixture
+def check_open_export(monkeypatch):
+    from scyseqtools.analyser import resultpanel
+
+    def check(footer, report):
+        assert report.is_file()
+        assert footer.report_path == report
+        assert footer.status.cget("text") == "Exported"
+        assert footer.export_button.cget("text") == "Export again"
+        browser = Mock(return_value=True)
+        open_folder = Mock()
+        with monkeypatch.context() as scoped:
+            scoped.setattr(resultpanel.webbrowser, "open", browser)
+            if sys.platform == "win32":
+                scoped.setattr(resultpanel.os, "startfile", open_folder)
+            else:
+                scoped.setattr(resultpanel.subprocess, "Popen", open_folder)
+            footer.open_report.invoke()
+            footer.open_folder.invoke()
+        browser.assert_called_once_with(report.resolve().as_uri())
+        if sys.platform == "win32":
+            open_folder.assert_called_once_with(report.parent)
+        else:
+            program = "open" if sys.platform == "darwin" else "xdg-open"
+            open_folder.assert_called_once_with([program, str(report.parent)])
+
+    return check
 
 
 @pytest.fixture

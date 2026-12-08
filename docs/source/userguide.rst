@@ -239,6 +239,9 @@ Analysis Tabs
 
 Use these tabs according to the output you need:
 
+* **Visualizations** shows a graph for the selected recording tracks. Choose
+  a graph type and click **View graph** to pan or zoom inside the tab. Click
+  **Export** to save an SVG and its HTML report.
 * **Kappa** computes agreement for each selected file pair, site, and code.
   Select the sites and codes, then click **Compute kappa**. By default the
   tab matches complete observations by their media intervals and exports
@@ -256,7 +259,7 @@ Use these tabs according to the output you need:
   per file, identifying both sites and codes. Each comparison needs two or
   more paired observations. Recordings without timestamps use observation order.
 * **Mutual Information** computes mutual information between two selected
-  sequences.
+  sequences. **View contributions** displays a graph on the Visualizations tab.
 * **Complexity** computes normalized Lempel-Ziv complexity for one selected
   sequence.
 * **Transition Probability** computes transition probabilities for one selected
@@ -271,22 +274,22 @@ Table-style analyses save ``.csv`` files. Recoding analyses such as **Join**
 and **Change Code** save ``.cdx`` files that can be reused in later analyser
 workflows.
 
-Reviewing and exporting graphical results
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Reviewing and exporting results
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Kappa and Statistics show the latest calculation in the tab before opening
 the output-folder chooser. Select a row with the mouse or arrow keys to
-change the chart. Cancelling the chooser keeps the result marked **Not
-exported**. Use **Export** to save it later. Changing input files, options,
-or tabs preserves the displayed run and its original filenames and settings.
+change the chart. On analysis tabs, cancelling the chooser keeps the latest
+calculation marked **Not exported**. Use **Export** to save it later.
 
-An export writes the CSV and a printable HTML report in the same folder.
-**Open report** opens the report in your browser, including charts for every
-comparison or file. It works offline. Use your browser's Print command to
-print or save a PDF. **Export again** lets you choose another destination,
-and **Open output folder** shows the saved files. A failed export can be
-retried. Closing the app or replacing a pending run offers to export,
-discard, or cancel.
+Every export includes a printable HTML report that you can open in your
+browser with **Open report**. Keep the SVG next to its report to display the
+graph. Join and Change Code reports list the saved CDX files. Use **Export
+again** to save the same result to another destination, and **Open output
+folder** to see the saved files. You can retry a failed export.
+
+Closing the app or replacing a pending Kappa or Statistics run offers to
+export, discard, or cancel.
 
 Sample-based Cohen's kappa
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

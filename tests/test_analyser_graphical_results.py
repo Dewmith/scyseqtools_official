@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 from scyseq.sequence import Alphabet, Sequence
 
-from scyseqtools.analyser import output_files, resultpanel, save_dialog
+from scyseqtools.analyser import output_files, save_dialog
 from scyseqtools.analyser.analyser import Application
 from scyseqtools.analyser.kappa import sequence_kappa_result, time_kappa_result
 from scyseqtools.analyser.methods import write_codix_export
@@ -95,7 +95,7 @@ def test_quit_with_multiple_pending_results(monkeypatch):
 
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
-def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
+def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys, check_open_export):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     out = tmp_path / "exports"
@@ -128,9 +128,10 @@ def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
         app.notebook.selectpage("Statistics")
         app.statistics_tool.launch()
         stats = app.statistics_tool.panel
+        footer = stats.footer
         old = stats.result
         choose.assert_called()
-        assert stats.pending and stats.status.cget("text") == "Not exported"
+        assert footer.pending and footer.status.cget("text") == "Not exported"
         stats.tree.selection_set("1")
         app.update()
         assert old.rows[1][0] in stats.summary.cget("text")
@@ -138,7 +139,7 @@ def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
         assert stats.result is old
         decision.return_value = False
         app.statistics_tool.launch()
-        assert stats.result is not old and stats.pending
+        assert stats.result is not old and footer.pending
         old = stats.result
         decision.return_value = None
         app.notebook.selectpage("Kappa")
@@ -150,7 +151,7 @@ def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
         kappa._navigate(1, 1)
         assert kappa.window == (2000, 4000)
         app._clear_loaded_files()
-        assert stats.result is old and kappa.pending
+        assert stats.result is old and kappa.footer.pending
         app.request_exit()
         assert "Statistics" in decision.call_args.args[1] and "Kappa" in decision.call_args.args[1]
         assert app.winfo_exists()
@@ -167,15 +168,15 @@ def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
 
         with monkeypatch.context() as scoped:
             scoped.setattr(output_files, "_publish_new", fail_html)
-            assert not stats.export()
+            assert not footer.export()
         errors.assert_called_once()
-        assert stats.pending and csvpath.is_file()
-        assert not stats.export() and not htmlpath.exists()
+        assert footer.pending and csvpath.is_file()
+        assert not footer.export() and not htmlpath.exists()
         conflict.side_effect = lambda parent, names, existing, replace, rename: SimpleNamespace(result=replace)
         csvpath.write_text("previous CSV")
-        assert stats.export() and htmlpath.is_file()
+        assert footer.export() and htmlpath.is_file()
         assert csvpath.read_text() != "previous CSV"
-        assert not stats.pending
+        assert not footer.pending
 
         # The HTML file alone can trigger a rename of both outputs.
         renamed_folder = tmp_path / "renamed"
@@ -184,21 +185,17 @@ def test_graphical_workflow_from_cdx_to_exit(tmp_path, monkeypatch, capsys):
         original_html.write_text("previous HTML")
         choose.return_value = str(renamed_folder)
         conflict.side_effect = lambda parent, names, existing, replace, rename: SimpleNamespace(result=rename("new"))
-        assert stats.export()
+        assert footer.export()
         assert conflict.call_args.args[1] == (original_html.name,)
         assert original_html.read_text() == "previous HTML" and not original_csv.exists()
         assert (renamed_folder / "new.csv").is_file()
         renamed_html = renamed_folder / "new.html"
-        assert renamed_html.is_file()
-        browser = Mock(return_value=True)
-        monkeypatch.setattr(resultpanel.webbrowser, "open", browser)
-        stats.open_report.invoke()
-        browser.assert_called_once_with(renamed_html.resolve().as_uri())
+        check_open_export(footer, renamed_html)
 
         decision.return_value = True
         choose.return_value = ""
         app.request_exit()
-        assert app.winfo_exists() and kappa.pending
+        assert app.winfo_exists() and kappa.footer.pending
         choose.return_value = str(out)
         app.request_exit()
         assert len(list(out.glob("*.html"))) == 2

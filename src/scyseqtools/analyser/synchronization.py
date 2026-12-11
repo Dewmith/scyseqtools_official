@@ -5,33 +5,19 @@ Synchronization likelihood and direction support for the analyser GUI.
 import csv
 import io
 from pathlib import Path
-import re
-import tkinter
 import tkinter.messagebox
-
-import Pmw
-import ttkbootstrap as ttk
 
 from scyseq.information import mutual_information
 from scyseq.recurrence import mcr, synchronization_likelihood
-from scyseqtools.analyser.kappa import common_codes_by_site
-from scyseqtools.analyser.pairing import Track, validate_pair
+from scyseqtools.analyser.output_files import analysis_filename
+from scyseqtools.analyser.paired_tracks import PairedTrackTool, default_site_pair as default_site_pair
+from scyseqtools.analyser.pairing import Track, track_sequence, validate_pair
+from scyseqtools.analyser.recordings import recording_keys
 from scyseqtools.analyser.reports import AnalysisResult
-from scyseqtools.analyser.resultpanel import ExportFooter
 
 
-TABLE_EXT = ".csv"
 SEP = ";"
 OUTPUT_DIR = "synchronization_likelihood_direction"
-
-
-def _get_sequence(data, filename, site, code):
-    try:
-        return data[filename][site][code]
-    except KeyError:
-        raise ValueError(
-            f"Missing site/code {site}/{code} in {filename}."
-        ) from None
 
 
 def build_synchronization_table(files, data, source, target, code, target_code=None,
@@ -60,11 +46,12 @@ def build_synchronization_table(files, data, source, target, code, target_code=N
     rows = []
 
     for filename in files:
-        source_seq = _get_sequence(data, filename, source, source_code)
-        target_seq = _get_sequence(data, filename, target, target_code)
+        source_track = Track(filename, source, source_code)
+        target_track = Track(filename, target, target_code)
+        source_seq = track_sequence(data, source_track)
+        target_seq = track_sequence(data, target_track)
         try:
-            validate_pair(Track(filename, source, source_code), source_seq,
-                          Track(filename, target, target_code), target_seq, metadata)
+            validate_pair(source_track, source_seq, target_track, target_seq, metadata)
             if len(source_seq) < 2:
                 raise ValueError("Synchronization needs at least two paired observations.")
             if source_code == target_code and source_seq.alphabet.svals != target_seq.alphabet.svals:
@@ -81,14 +68,14 @@ def build_synchronization_table(files, data, source, target, code, target_code=N
     return headers, rows
 
 
-def synchronization_filename(source, target, code, target_code=None):
-    """Name the ordered tracks, preserving the shared-code naming convention."""
-    if target_code is None or target_code == code:
-        parts = (source, target, code)
-    else:
-        parts = (source, code, target, target_code)
-    stem = "_".join(str(part) for part in (*parts, OUTPUT_DIR))
-    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem) + TABLE_EXT
+def synchronization_filename(source, target, code, target_code=None, *,
+                             files=(), metadata=None, source_dir=None):
+    """Name the ordered tracks and recording batch."""
+    source_track = (source, code)
+    target_track = (target, code if target_code is None else target_code)
+    recordings = sorted(recording_keys(files, metadata, source_dir=source_dir))
+    return analysis_filename((*source_track, "to", *target_track, "synchronization"),
+                             (recordings, source_track, target_track))
 
 
 def to_csv_lines(headers, rows):
@@ -102,146 +89,21 @@ def to_csv_lines(headers, rows):
     return buffer.getvalue().splitlines(keepends=True)
 
 
-def default_site_pair(sites):
-    """
-    Return the preferred source and target pair for the current sites.
-    """
-    if "Aidant" in sites and "Patient" in sites:
-        return "Aidant", "Patient"
-    if len(sites) >= 2:
-        return sites[0], sites[1]
-    if sites:
-        return sites[0], ""
-    return "", ""
-
-
-class SynchronizationTool:
+class SynchronizationTool(PairedTrackTool):
     """
     Dedicated analyser tab for synchronization likelihood and direction.
     """
 
     def __init__(self, parent):
-        self.parent = parent
-        self.selected_files = []
-        self.gdata = {}
-        self.metadata = {}
-        self.codes_by_site = {}
-
-        self.tab = parent.notebook.add("Synchronization")
-        ttk.Label(
-            self.tab,
-            text="Compute synchronization likelihood, mutual information, "
-                 "and direction for a source-target pair.",
-        ).grid(column=0, row=0, sticky="w", pady=(2, 8))
-
-        select_frame = ttk.Frame(self.tab)
-        select_frame.grid(column=0, row=1, sticky=tkinter.W)
-
-        self.source_site, self.source_code = self._add_track_selector(select_frame, "Source", 0)
-        self.target_site, self.target_code = self._add_track_selector(select_frame, "Target", 1)
-
-        self.status = ttk.Label(self.tab)
-        self.status.grid(column=0, row=2, sticky="w", pady=(6, 0))
-        self.launch_button = ttk.Button(
-            self.tab, text="Compute synchronization", command=self.launch, bootstyle="primary",
+        super().__init__(
+            parent,
+            title="Synchronization",
+            description="Compute synchronization likelihood, mutual information, "
+                        "and direction for a source-target pair.",
+            compute_text="Compute synchronization",
+            command=self.launch,
         )
-        self.launch_button.grid(column=0, row=3, sticky="w", pady=(6, 0))
-        self.tab.rowconfigure(4, weight=1)
-        self.footer = ExportFooter(self.tab)
-        self.footer.grid(column=0, row=5, sticky="w", pady=(6, 0))
         self._update_launch_state()
-
-    def _add_track_selector(self, parent, role, column):
-        panel = ttk.LabelFrame(parent, text=role, style="Section.TLabelframe", padding=8)
-        panel.grid(column=column, row=0, padx=(0, 8), sticky="nw")
-        site, code = (
-            Pmw.ScrolledListBox(panel, labelpos="nw", label_text=label, items=[],
-                               listbox_height=4, listbox_width=17,
-                               listbox_relief="flat", listbox_highlightthickness=1,
-                               listbox_selectmode="browse", listbox_exportselection=False)
-            for label in ("Site", "Code")
-        )
-        site.grid(column=0, row=0, padx=2)
-        code.grid(column=1, row=0, padx=2)
-        site.component("listbox").bind(
-            "<<ListboxSelect>>", lambda event: self._on_site_selection_change(site, code))
-        code.component("listbox").bind(
-            "<<ListboxSelect>>", lambda event: self._update_launch_state())
-        return site, code
-
-    def _select_value(self, scrolled_listbox, items, value):
-        listbox = scrolled_listbox.component("listbox")
-        listbox.selection_clear(0, tkinter.END)
-        if value in items:
-            listbox.selection_set(items.index(value))
-
-    def _selected_value(self, scrolled_listbox):
-        selection = scrolled_listbox.getcurselection()
-        return selection[0] if selection else ""
-
-    def _on_site_selection_change(self, site, code):
-        self._refresh_codes(site, code)
-        self._update_launch_state()
-
-    def update_state(self, state):
-        """
-        Update selectable sites and codes after files are loaded.
-        """
-        self.selected_files = state["files"]
-        self.gdata = state["data"]
-        self.metadata = state.get("metadata", {})
-        self.codes_by_site = common_codes_by_site(self.selected_files, self.gdata)
-        sites = list(self.codes_by_site)
-        source, target = self._selected_value(self.source_site), self._selected_value(self.target_site)
-        default_source, default_target = default_site_pair(sites)
-
-        if target not in sites or (source in sites and target == source):
-            target = ""
-        if source not in sites:
-            source = next((site for site in (default_source, *sites) if site != target), "")
-        if not target:
-            target = next((site for site in (default_target, *sites) if site != source), "")
-
-        self.source_site.setlist(sites)
-        self.target_site.setlist(sites)
-        self._select_value(self.source_site, sites, source)
-        self._select_value(self.target_site, sites, target)
-
-        target_codes = self.codes_by_site.get(target, ())
-        shared_code = next((code for code in self.codes_by_site.get(source, ())
-                            if code in target_codes), "")
-        self._refresh_codes(self.source_site, self.source_code, shared_code)
-        self._refresh_codes(self.target_site, self.target_code, shared_code)
-        self._update_launch_state()
-
-    def _refresh_codes(self, site_selector, code_selector, preferred=""):
-        previous = self._selected_value(code_selector)
-        codes = self.codes_by_site.get(self._selected_value(site_selector), ())
-        code_selector.setlist(codes)
-        if previous in codes:
-            selected = previous
-        elif preferred in codes:
-            selected = preferred
-        else:
-            selected = next(iter(codes), "")
-        self._select_value(code_selector, codes, selected)
-
-    def _update_launch_state(self):
-        source = self._selected_value(self.source_site)
-        target = self._selected_value(self.target_site)
-        if not self.selected_files:
-            message = "Load at least one recording."
-        elif len(self.codes_by_site) < 2:
-            message = "Synchronization requires two sites with codes in every loaded recording."
-        elif not all(self._selected_value(choice) for choice in
-                     (self.source_site, self.source_code, self.target_site, self.target_code)):
-            message = "Choose a site and code for Source and Target."
-        elif source == target:
-            message = "Choose different sites for Source and Target."
-        else:
-            message = ""
-        self.status.configure(text=message)
-        self.launch_button.configure(state=tkinter.DISABLED if message else tkinter.NORMAL)
 
     def launch(self):
         """
@@ -269,7 +131,9 @@ class SynchronizationTool:
             )
             return
 
-        filename = synchronization_filename(source, target, source_code, target_code)
+        filename = synchronization_filename(source, target, source_code, target_code,
+                                            files=self.selected_files, metadata=self.metadata,
+                                            source_dir=self.source_dir)
         result = AnalysisResult("Synchronization", filename, headers, rows, [])
         self.footer.set_result(result, Path(self.parent.cwd) / OUTPUT_DIR)
         self.footer.export()

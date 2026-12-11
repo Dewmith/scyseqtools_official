@@ -115,6 +115,12 @@ def symbol_label(symbol):
     """
     return getattr(symbol, 'strval', getattr(symbol, 'sval', str(symbol)))
 
+
+def influence_probability_matrix(source, target, lag):
+    """Estimate P(target[t + lag] | source[t]) with source states as rows."""
+    return np.asarray(T.influence_matrix(target, source, lag, smooth=None))
+
+
 def statistics_result(records):
     if not records:
         raise ValueError("Load at least one file to compute statistics.")
@@ -245,17 +251,8 @@ class Symbolix():
         rows = []
         for dat1, dat2 in zip(lod1, lod2):
             retlist = ['-'.join([dat1['filename'], dat2['filename']])]
-            seq1 = dat1['sequence']  # source / conditioning sequence
-            seq2 = dat2['sequence']  # target / dependent sequence
-
-            # Computes: P(seq2[t + step] | seq1[t])
-            # Therefore: lod1 -> lod2
-            arr = np.asarray(T.influence_matrix(seq2, seq1, step, smooth=None))
-
-            # Row-major order matches:
-            # seq1 symbol 0 -> all seq2 symbols,
-            # seq1 symbol 1 -> all seq2 symbols, etc.
-            retlist.extend(arr.ravel(order="C"))
+            matrix = influence_probability_matrix(dat1['sequence'], dat2['sequence'], step)
+            retlist.extend(matrix.ravel(order="C"))
 
             rows.append(retlist)
 

@@ -70,12 +70,18 @@ def test_shared_code_keeps_its_calculation_and_filename(recordings):
             mutual_information(source, target),
             mcr(source, target) - mcr(target, source),
         ])
-    assert synchronization_filename("Aidant", "Patient", "Gaze", "Gaze") == (
-        "Aidant_Patient_Gaze_synchronization_likelihood_direction.csv"
-    )
-    assert synchronization_filename("Aidant", "Patient", "Gaze", "Movement") == (
-        "Aidant_Gaze_Patient_Movement_synchronization_likelihood_direction.csv"
-    )
+    assert synchronization_filename("Aidant", "Patient", "Gaze", "Gaze").startswith(
+        "Aidant_Gaze_to_Patient_Gaze_synchronization_")
+    assert synchronization_filename("Aidant", "Patient", "Gaze", "Movement").startswith(
+        "Aidant_Gaze_to_Patient_Movement_synchronization_")
+
+
+def test_synchronization_defaults_distinguish_batches_and_track_roles(recordings):
+    files = list(recordings)
+    name = synchronization_filename("Aidant", "Patient", "Gaze", "Movement", files=files)
+    assert name != synchronization_filename("Aidant", "Patient", "Gaze", "Movement", files=files[:1])
+    assert name != synchronization_filename("Patient", "Aidant", "Movement", "Gaze", files=files)
+    assert name == synchronization_filename("Aidant", "Patient", "Gaze", "Movement", files=files[::-1])
 
 
 @pytest.mark.parametrize(("problem", "message"), [
@@ -167,7 +173,10 @@ def test_synchronization_selects_and_exports_from_loaded_recordings(
 
         tool.launch_button.invoke()
         show_error.assert_not_called()
-        destination = tmp_path / synchronization_filename("Aidant", "Patient", "Gaze", "Movement")
+        destination = tmp_path / synchronization_filename(
+            "Aidant", "Patient", "Gaze", "Movement", files=tool.selected_files,
+            metadata=tool.metadata, source_dir=tool.source_dir,
+        )
         with destination.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream, delimiter=";"))
         assert [row["Filename"] for row in rows] == list(recordings)

@@ -2,8 +2,11 @@
 
 from dataclasses import dataclass
 import errno
+from hashlib import sha256
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import re
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile
 
@@ -12,6 +15,26 @@ from tempfile import NamedTemporaryFile
 class SaveDestination:
     path: Path
     replace: bool = False
+
+
+def safe_output_filename(filename):
+    """Replace characters that cannot be used in a Windows filename."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", filename)
+
+
+def analysis_filename(parts, inputs, *, extension=".csv"):
+    """Keep the name readable and distinguish the full, unsanitized inputs."""
+    parts = tuple(map(str, parts))
+    signature = json.dumps((parts, inputs), separators=(",", ":")).encode("ascii")
+    suffix = f"_{sha256(signature).hexdigest()[:16]}{extension}"
+    # Leave room for every label, the separators, and a possible device-name prefix.
+    limit = (200 - len(suffix) - len(parts)) // len(parts)
+    labels = []
+    for part in parts:
+        safe = safe_output_filename(part).encode("utf-8", errors="replace")[:limit]
+        labels.append(safe.decode("utf-8", errors="ignore").strip(" .") or "_")
+    filename = "_".join(labels) + suffix
+    return f"_{filename}" if PureWindowsPath(filename).is_reserved() else filename
 
 
 def output_path(folder, filename):

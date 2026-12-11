@@ -264,8 +264,16 @@ Use these tabs according to the output you need:
   sequence.
 * **Transition Probability** computes transition probabilities for one selected
   sequence and a step value.
-* **Influence Probability** computes influence probabilities from a source
-  sequence to a target sequence for a step value.
+* **Influence Probability** estimates the probability of a future target state
+  given the current source state. Choose a different site for **Source** and
+  **Target**, then choose a code for each site. **Lag (samples)** defaults to
+  1 and must be a positive whole number smaller than the paired sample count
+  in every loaded recording. With 500 ms between samples, lag 2 checks the
+  target one second later. The Analyser pairs aligned samples within each CDX
+  and exports source states as rows and future target states as columns. Each
+  result identifies the recording, both tracks and the lag. The output filenames
+  include the tracks in source-to-target order and the lag. A source state with
+  no eligible observations has ``nan`` probabilities.
 * **Join** combines two selected sequences and saves recoded ``.cdx`` output.
 * **Change Code** recodes one selected sequence using a new code name,
   correspondence values, and alphabet labels.

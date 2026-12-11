@@ -1,4 +1,4 @@
-"""Validate the sample alignment of tracks selected for a paired graph."""
+"""Look up tracks and validate sample alignment for paired analyses."""
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -18,6 +18,14 @@ class Track:
     @property
     def label(self):
         return f"{self.filename} · {self.site} / {self.code}"
+
+
+def track_sequence(data, track):
+    """Find a track's sequence in the loaded data."""
+    try:
+        return data[track.filename][track.site][track.code]
+    except KeyError:
+        raise ValueError(f"Missing site/code {track.site}/{track.code} in {track.filename}.") from None
 
 
 def _media_reference(value):

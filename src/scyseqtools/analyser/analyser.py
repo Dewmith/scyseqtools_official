@@ -3,6 +3,7 @@ A Tk client for symbolic analysis
 """
 
 from scyseqtools.analyser.file_preview import FilePreview
+from scyseqtools.analyser.influence import InfluenceProbabilityTool
 from scyseqtools.analyser.kappa import KappaTool
 from scyseqtools.analyser.methods import Method
 from scyseqtools.analyser.synchronization import SynchronizationTool
@@ -120,7 +121,7 @@ def _load_codix_appstate(data_dir, file_tuple):
         }
 
     return {'files': list(file_tuple), 'sites': sites, 'codes': codes,
-            'data': data, 'metadata': metadata}
+            'data': data, 'metadata': metadata, 'source_dir': data_dir}
 
 
 def _empty_appstate():
@@ -128,7 +129,7 @@ def _empty_appstate():
     Return an empty application state for unloaded data.
     """
     return {'files': [], 'sites': [], 'codes': {}, 'data': {},
-            'metadata': {}}
+            'metadata': {}, 'source_dir': None}
 
 
 def _append_unique(current, additions):
@@ -416,6 +417,9 @@ class Application(ApplicationWindow):
             if name == "statistics":
                 self.statistics_tool = StatisticsTool(self)
                 self.methods.append(self.statistics_tool)
+            elif name == "influence_probability":
+                self.influence_probability_tool = InfluenceProbabilityTool(self)
+                self.methods.append(self.influence_probability_tool)
             else:
                 self.methods.append(Method(name, method, self))
         self._set_startup_window_size()

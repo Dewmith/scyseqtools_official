@@ -109,7 +109,19 @@ def test_plot_one_observation():
 
 def test_export_filename_keeps_site_and_code_for_long_recording_name():
     filename = visualizations.sequence_svg_filename("a" * 190 + ".cdx", "Site", "Code")
-    assert filename == "sequence-plot_" + "a" * 48 + "_Site_Code.svg"
+    other = visualizations.sequence_svg_filename("a" * 189 + "b.cdx", "Site", "Code")
+    assert filename.startswith("sequence-plot_") and "_Site_Code_" in filename
+    assert len(filename) <= 200 and filename != other
+
+
+def test_graph_defaults_include_nested_sources_and_ordered_axes():
+    first = Track("Visit 1/rater.cdx", "Site", "Code")
+    second = Track("Visit 2/rater.cdx", "Site", "Code")
+    assert visualizations.sequence_svg_filename(first.filename, first.site, first.code) != (
+        visualizations.sequence_svg_filename(second.filename, second.site, second.code))
+    plot = visualizations.STATE_SPACE
+    assert visualizations._graph_svg_filename(plot, (first, second)) != (
+        visualizations._graph_svg_filename(plot, (second, first)))
 
 
 @pytest.mark.parametrize(
@@ -322,9 +334,9 @@ def test_inline_graph_resizes_exports_and_clears(
         assert viewer.winfo_exists() and footer.export()
         assert ElementTree.parse(destination).findtext(
             "svg:title", namespaces=SVG_NS) == axes.get_title()
-        assert ask.call_args.kwargs["initialfile"] == (
-            "sequence-plot_Recording 1_Site two_Look_ direction.svg"
-        )
+        initialfile = ask.call_args.kwargs["initialfile"]
+        assert initialfile.startswith("sequence-plot_Recording 1_Site two_Look_ direction_")
+        assert initialfile.endswith(".svg")
 
         assert ask.call_args.kwargs["confirmoverwrite"] is False
         report = destination.with_suffix(".html")

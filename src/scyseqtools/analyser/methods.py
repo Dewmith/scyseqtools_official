@@ -10,13 +10,14 @@ from functools import partial
 from io import StringIO
 import json
 from pathlib import Path
-import re
 from tkinter import messagebox
 
 import ttkbootstrap as ttk
 
 from scyseqtools.analyser.exports import SequenceExports, TableExport
-from scyseqtools.analyser.output_files import output_path, write_lines, write_outputs
+from scyseqtools.analyser.output_files import (
+    analysis_filename, output_path, safe_output_filename, write_lines, write_outputs,
+)
 from scyseqtools.analyser.pairing import Track
 from scyseqtools.analyser.parameters import Parameter
 from scyseqtools.analyser.reports import AnalysisResult, report_start, report_table
@@ -83,10 +84,6 @@ def write_codix_export(fname, dico_seqs, source_metadata=None):
         json.dump(container, datafile)
 
 
-def _export_filename(filename):
-    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", filename)
-
-
 @dataclass(frozen=True)
 class _CodixReport:
     title: str
@@ -123,6 +120,7 @@ class Method():
         # Inputs
         self.gdata = {}
         self.metadata = {}
+        self.source_dir = None
         self.selected_files = []
         self.parameters = []
 
@@ -194,14 +192,16 @@ class Method():
         if isinstance(output, TableExport):
             with StringIO("".join(output.lines), newline="") as stream:
                 headers, *rows = csv.reader(stream, delimiter=";")
-            return AnalysisResult(self.title, _export_filename(output.filename), headers, rows, [])
+            return AnalysisResult(self.title, safe_output_filename(output.filename), headers, rows, [])
         if isinstance(output, SequenceExports):
             files = []
             for source, export in zip(self.selected_files, output.files, strict=True):
                 writer = partial(write_codix_export, dico_seqs=export.sequences_by_site,
                                  source_metadata=self.metadata.get(source))
-                files.append((source, _export_filename(export.filename), writer))
-            return _CodixReport(self.title, f"{self.name}_report.html", files)
+                files.append((source, safe_output_filename(export.filename), writer))
+            filename = analysis_filename((self.name, "report"), sorted(name for _, name, _ in files),
+                                         extension=".html")
+            return _CodixReport(self.title, filename, files)
         raise TypeError(f"Unsupported analysis result type: {type(output).__name__}")
 
     def update_state(self, state):
@@ -213,6 +213,7 @@ class Method():
         self.selected_files = state['files']
         self.gdata = state['data']
         self.metadata = state.get('metadata', {})
+        self.source_dir = state.get('source_dir')
         for param in self.parameters:
             param.update(state)
         if self.name == "mutual_information":

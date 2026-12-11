@@ -8,6 +8,7 @@ import ttkbootstrap as ttk
 
 import scyseqtools.analyser.utils as U
 from scyseqtools.analyser import symbolix
+from scyseqtools.analyser.recordings import recording_identity
 
 ITEMSEP = ' |,|-|;|:|/'
 
@@ -58,10 +59,13 @@ class Parameter():
             retval = []
             for fichier in self.method.selected_files:
                 seq = self.gdata[fichier][s_site][s_code]
+                identity = recording_identity(fichier, self.method.metadata.get(fichier),
+                                              source_dir=self.method.source_dir)
                 retval.append({'filename': fichier,
                                'sitename': s_site,
                                'codename': s_code,
-                               'sequence': seq})
+                               'sequence': seq,
+                               'identity': identity})
         else:
             val = self.value.get()
             tmp = [c for c in re.split(ITEMSEP, val) if c!='']

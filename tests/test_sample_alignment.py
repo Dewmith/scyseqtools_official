@@ -274,6 +274,7 @@ def test_legacy_gui_confirms_and_labels_exports(monkeypatch, tmp_path):
     monkeypatch.setattr(kappa, "_ConfirmKappa", dialog)
     tool = object.__new__(kappa.KappaTool)
     tool.selected_files, tool.gdata, tool.metadata = files, data, metadata
+    tool.source_dir = None
     tool.parent = SimpleNamespace(cwd=tmp_path)
     tool.tab, tool.panel = Mock(), Mock()
     tool.time_aligned = Mock(get=Mock(return_value=False))
@@ -284,5 +285,5 @@ def test_legacy_gui_confirms_and_labels_exports(monkeypatch, tmp_path):
     dialog.return_value.result = True
     tool.launch()
     result = tool.panel.present.call_args.args[0]
-    assert result.filename == "Room_Speech_kappa_index_based.csv"
+    assert result.filename.startswith("Room_Speech_kappa_index_based_")
     assert "Legacy index-based Kappa" in "".join(result.html())

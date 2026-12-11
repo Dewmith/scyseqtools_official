@@ -18,7 +18,9 @@ import Pmw
 
 from scyseqtools.analyser.timed_kappa import Timeline, parse_tolerance, time_agreement
 from scyseqtools.analyser.charts import CountHeatmap, RecordingTracks
+from scyseqtools.analyser.output_files import analysis_filename
 from scyseqtools.analyser.pairing import verify_common_media
+from scyseqtools.analyser.recordings import recording_keys
 from scyseqtools.analyser.reports import AnalysisResult, Detail
 from scyseqtools.analyser.resultpanel import ResultPanel, scrollable_page
 from scyseqtools.analyser.sample_alignment import (
@@ -27,7 +29,6 @@ from scyseqtools.analyser.sample_alignment import (
 )
 
 
-TABLE_EXT = ".csv"
 SEP = ";"
 
 
@@ -260,7 +261,7 @@ def _range_confirmation(comparisons):
     return "\n\n".join(ranges)
 
 
-def sequence_kappa_result(files, data, site_codes, *, comparisons=None):
+def sequence_kappa_result(files, data, site_codes, *, comparisons=None, metadata=None, source_dir=None):
     """Build the wide kappa table, applying prepared sample comparisons if supplied."""
     _validate_selection(files, site_codes)
     headers = ["comparison"]
@@ -269,10 +270,12 @@ def sequence_kappa_result(files, data, site_codes, *, comparisons=None):
 
     legacy = comparisons is not None and all(window is None for window in comparisons.values())
     title = "Sequence-based Kappa" if comparisons is None else "Sample-based Kappa"
-    filename = kappa_filename(site_codes)
+    mode = "sequence_based" if comparisons is None else "sample_based"
     if legacy:
         title = "Legacy index-based Kappa"
-        filename = f"{pathlib.Path(filename).stem}_index_based.csv"
+        mode = "index_based"
+    filename = kappa_filename(site_codes, files=files, metadata=metadata, source_dir=source_dir,
+                              mode=mode)
 
     for file1, file2 in iter_file_pairs(files):
         stem1 = pathlib.Path(file1).stem
@@ -307,7 +310,7 @@ def sequence_kappa_result(files, data, site_codes, *, comparisons=None):
     return AnalysisResult(title, filename, headers, rows, details)
 
 
-def time_kappa_result(files, data, metadata, site_codes, tolerance):
+def time_kappa_result(files, data, metadata, site_codes, tolerance, *, source_dir=None):
     """Build one duration-weighted result per pair and selected stream."""
     _validate_selection(files, site_codes)
     tolerance = parse_tolerance(tolerance)
@@ -358,9 +361,9 @@ def time_kappa_result(files, data, metadata, site_codes, tolerance):
             details.append([Detail(stream, f"{first} and {second} · {stream}",
                                    (summary + " " + result.warning).strip(),
                                    RecordingTracks(first, second, a, b, labels))])
-    stem = pathlib.Path(kappa_filename(site_codes)).stem
-    return AnalysisResult("Time-aligned Kappa", f"{stem}_time_aligned_{tolerance}ms.csv",
-                          headers, rows, details)
+    filename = kappa_filename(site_codes, files=files, metadata=metadata, source_dir=source_dir,
+                              mode="time_aligned", tolerance=tolerance)
+    return AnalysisResult("Time-aligned Kappa", filename, headers, rows, details)
 
 
 def build_kappa_table(files, data, site_codes, *, metadata=None, allow_legacy_index=False):
@@ -371,7 +374,7 @@ def build_kappa_table(files, data, site_codes, *, metadata=None, allow_legacy_in
         if legacy and not allow_legacy_index:
             raise ValueError("Complete media timestamps are required unless legacy index comparison "
                              "is explicitly enabled.\n\n" + "\n".join(legacy))
-    result = sequence_kappa_result(files, data, site_codes, comparisons=comparisons)
+    result = sequence_kappa_result(files, data, site_codes, comparisons=comparisons, metadata=metadata)
     return result.headers, result.rows
 
 
@@ -380,17 +383,19 @@ def build_time_kappa_table(files, data, metadata, site_codes, tolerance):
     return result.headers, result.rows
 
 
-def kappa_filename(site_codes):
-    """
-    Return the kappa CSV filename for the selected site/code pairs.
-    """
-    parts = [
-        part
-        for site, code in site_codes
-        for part in (str(site), str(code))
-    ]
-    parts.append("kappa")
-    return "_".join(parts) + TABLE_EXT
+def kappa_filename(site_codes, *, files=(), metadata=None, source_dir=None,
+                   mode="sequence_based", tolerance=None):
+    """Name the selected tracks, recording comparisons, and alignment settings."""
+    tracks = tuple(site_codes)
+    parts = [part for track in tracks[:2] for part in track]
+    if len(tracks) > 2:
+        parts.append(f"{len(tracks)}_tracks")
+    parts.extend(("kappa", mode))
+    tolerance_text = str(tolerance) if tolerance is not None else ""
+    if tolerance_text:
+        parts.append(f"{tolerance_text}ms")
+    return analysis_filename(parts, (tracks, recording_keys(files, metadata, source_dir=source_dir),
+                                     mode, tolerance_text))
 
 
 def to_csv_lines(headers, rows):
@@ -441,6 +446,7 @@ class KappaTool:
         self.selected_files = []
         self.gdata = {}
         self.metadata = {}
+        self.source_dir = None
         self.codes_by_site = {}
         self.select_all_sites_var = tkinter.BooleanVar(value=False)
         self.select_all_codes_var = tkinter.BooleanVar(value=False)
@@ -589,6 +595,7 @@ class KappaTool:
         self.selected_files = state["files"]
         self.gdata = state["data"]
         self.metadata = state.get("metadata", {})
+        self.source_dir = state.get("source_dir")
         self.codes_by_site = common_codes_by_site(self.selected_files,
                                                   self.gdata)
 
@@ -646,10 +653,11 @@ class KappaTool:
 
             if duration_weighted:
                 result = time_kappa_result(self.selected_files, self.gdata, self.metadata,
-                                           site_codes, tolerance)
+                                           site_codes, tolerance, source_dir=self.source_dir)
             else:
                 result = sequence_kappa_result(self.selected_files, self.gdata, site_codes,
-                                               comparisons=comparisons)
+                                               comparisons=comparisons, metadata=self.metadata,
+                                               source_dir=self.source_dir)
         except (ValueError, IndexError, KeyError) as exc:
             tkinter.messagebox.showerror(title="Could not compute kappa",
                                          message=str(exc), parent=self.tab)

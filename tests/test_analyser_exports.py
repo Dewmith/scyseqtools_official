@@ -11,6 +11,7 @@ from scyseq.sequence import Alphabet, Sequence
 from scyseqtools.analyser import resultpanel, save_dialog, synchronization
 from scyseqtools.analyser.analyser import Application
 from scyseqtools.analyser.methods import Method, write_codix_export
+from scyseqtools.analyser.output_files import analysis_filename
 from scyseqtools.analyser.symbolix import Symbolix
 
 
@@ -79,7 +80,8 @@ def test_finish_codix_batch_only_after_all_conflicts_are_resolved(
     records = sequence_records(3, "Aidant", "gaze", [0, 1, 0, 1])
     result = Symbolix().change_code(records, "recoded", [1, 0], ["present", "absent"])
     first, second, third = (export.filename for export in result.files)
-    report_name = "change_code_report.html"
+    report_name = analysis_filename(("change_code", "report"), sorted((first, second, third)),
+                                    extension=".html")
     choices = iter(["rename", "cancel", "rename", "replace", "rename report"])
 
     def conflict(parent, filenames, existing, replace, rename):
@@ -123,6 +125,7 @@ def test_synchronization_reports_its_renamed_path(tmp_path, monkeypatch, export_
     tool = synchronization.SynchronizationTool.__new__(synchronization.SynchronizationTool)
     tool.parent = SimpleNamespace(cwd=tmp_path)
     tool.selected_files, tool.gdata, tool.metadata = [], {}, {}
+    tool.source_dir = None
     tool.source_site, tool.target_site = "first", "second"
     tool.source_code, tool.target_code = "activity", "support"
     tool._selected_value = lambda choice: choice
@@ -186,12 +189,13 @@ def test_sequence_exports_write_every_file_with_source_metadata(
         assert len(values) == 4
         if operation == "change_code":
             assert values == [1, 0, 1, 0]
-    report = (output_dir / f"{operation}_report.html").read_text(encoding="utf-8")
+    report_path, = output_dir.glob(f"{operation}_report_*.html")
+    report = report_path.read_text(encoding="utf-8")
     assert all(path.name in report for path in exported_files)
 
 
 @pytest.mark.parametrize("operation", ["join", "change_code"])
-def test_sequence_exports_from_duplicate_nested_names_use_the_save_conflict_dialog(
+def test_sequence_exports_from_duplicate_nested_names_have_distinct_defaults(
     operation, tmp_path, monkeypatch, export_footer,
 ):
     records = sequence_records(2, "Aidant", "gaze", [0, 1, 0, 1])
@@ -201,22 +205,18 @@ def test_sequence_exports_from_duplicate_nested_names_use_the_save_conflict_dial
     analyser = Symbolix()
     if operation == "join":
         result = analyser.join(records, records)
-        expected = "recording_Aidant-gaze_Aidant-gaze.cdx"
     else:
         result = analyser.change_code(records, "recoded", [1, 0], ["present", "absent"])
-        expected = "recording_Aidant-recoded.cdx"
-    assert [export.filename for export in result.files] == [expected, expected]
+    names = [export.filename for export in result.files]
+    assert len(set(names)) == 2
 
-    def conflict(parent, filenames, existing, replace, rename):
-        assert filenames == (expected,)
-        assert not existing and replace is None
-        return SimpleNamespace(result=rename("recording-rater-2"))
-
+    conflict = Mock(side_effect=AssertionError("Distinct files should not conflict"))
     monkeypatch.setattr(save_dialog, "_SaveConflictDialog", conflict)
     output_dir, _ = launch_export(result, operation, records, tmp_path, monkeypatch, export_footer)
-    for index, name in enumerate((expected, "recording-rater-2.cdx")):
+    for index, name in enumerate(names):
         record = json.loads((output_dir / name).read_text(encoding="utf-8"))
         assert record["media"] == f"recording-{index}.mp4"
+    conflict.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -260,6 +260,37 @@ def test_table_exports_include_values_in_csv_and_html(operation, tmp_path, monke
     assert "Visit; 1 &amp; 2" in html_path.read_text(encoding="utf-8")
 
 
+def test_symbolix_default_names_include_the_recording_batch_and_analysis_settings():
+    source = sequence_records(2, "Aidant", "gaze", [0, 1, 0, 1])
+    target = sequence_records(2, "Patient", "movement", [1, 1, 0, 0])
+    analyser = Symbolix()
+    assert analyser.complexity(source).filename != analyser.complexity(source[:1]).filename
+    transition = analyser.transition_probability(source, 1).filename
+    assert "_lag_1_samples_" in transition
+    assert transition != analyser.transition_probability(source[:1], 1).filename
+    assert transition != analyser.transition_probability(source, 2).filename
+    information = analyser.mutual_information(source, target).filename
+    assert information != analyser.mutual_information(source[:1], target[:1]).filename
+    assert information != analyser.mutual_information(target, source).filename
+    assert analyser.join(source, target).files[0].filename != analyser.join(target, source).files[0].filename
+
+
+def test_change_code_defaults_include_source_track_and_recoding_rules(tmp_path, monkeypatch, export_footer):
+    source = sequence_records(1, "Aidant", "gaze", [0, 1, 0, 1])
+    different_code = [dict(source[0], codename="movement")]
+    analyser = Symbolix()
+    variants = [
+        analyser.change_code(source, "recoded", [1, 0], ["present", "absent"]),
+        analyser.change_code(source, "recoded", [0, 1], ["present", "absent"]),
+        analyser.change_code(source, "recoded", [1, 0], ["other", "absent"]),
+        analyser.change_code(different_code, "recoded", [1, 0], ["present", "absent"]),
+    ]
+    assert len({result.files[0].filename for result in variants}) == 4
+    for result in variants[:2]:
+        output_dir, _ = launch_export(result, "change_code", source, tmp_path, monkeypatch, export_footer)
+    assert len(list(output_dir.glob("change_code_report_*.html"))) == 2
+
+
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
 def test_join_tab_exports_and_opens_codix_report(tmp_path, monkeypatch, capsys, check_open_export):
@@ -296,7 +327,8 @@ def test_join_tab_exports_and_opens_codix_report(tmp_path, monkeypatch, capsys, 
                       if widget.winfo_class() == "TButton" and widget.cget("text") == "Launch")
         launch.invoke()
         errors.assert_not_called()
-        check_open_export(method.footer, tmp_path / "join_report.html")
+        report, = tmp_path.glob("join_report_*.html")
+        check_open_export(method.footer, report)
         assert len(list(tmp_path.glob("*.cdx"))) == 1
     finally:
         app.destroy()

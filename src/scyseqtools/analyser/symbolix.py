@@ -4,7 +4,6 @@ Module used to serve the symbolic routines in the context of behavioral studies
 import csv
 import io
 # import json
-from pathlib import Path
 import sys
 import typing
 import itertools
@@ -21,9 +20,10 @@ from scyseq import operations as O
 from scyseqtools.analyser.charts import FrequencyBars
 from scyseqtools.analyser.reports import AnalysisResult, Detail
 from scyseqtools.analyser.exports import SequenceExport, SequenceExports, TableExport
+from scyseqtools.analyser.output_files import analysis_filename
+from scyseqtools.analyser.recordings import recording_identity
 
 SEQ_EXT = '.cdx'
-TABLE_EXT = '.csv'
 SEP = ';'
 
 # class PORTABLE_STRING(object):
@@ -121,6 +121,25 @@ def influence_probability_matrix(source, target, lag):
     return np.asarray(T.influence_matrix(target, source, lag, smooth=None))
 
 
+def _recording(record):
+    return record.get("identity") or recording_identity(record["filename"])
+
+
+def _track(record):
+    return record["sitename"], record["codename"]
+
+
+def _track_key(record):
+    return _recording(record).key, _track(record)
+
+
+def _table_filename(parts, records, *, paired_records=None, parameters=()):
+    inputs = map(_track_key, records)
+    if paired_records is not None:
+        inputs = zip(inputs, map(_track_key, paired_records))
+    return analysis_filename(parts, (sorted(inputs), parameters))
+
+
 def statistics_result(records):
     if not records:
         raise ValueError("Load at least one file to compute statistics.")
@@ -165,10 +184,8 @@ class Symbolix():
         @rtype: TableExport with a CSV filename and mutual information lines
         for sequences in lod1 and lod2.
         """
-#        # assume that site, code and alphabet are the same for all the sequences
-        filename = '_'.join([lod1[0]['sitename'], lod1[0]['codename'], \
-                             lod2[0]['sitename'], lod2[0]['codename'], \
-                             'mutual_information']) + TABLE_EXT
+        filename = _table_filename((*_track(lod1[0]), "to", *_track(lod2[0]), "mutual_information"),
+                                   lod1, paired_records=lod2)
         headers = ['Filename', 'MI']
 
         rows = []
@@ -188,9 +205,7 @@ class Symbolix():
         @param lod: List of data.
         @rtype: TableExport with a CSV filename and Lempel-Ziv complexity lines.
         """
-#        # assume that site, code and alphabet are the same for all the sequences
-        filename = '_'.join([lod[0]['sitename'], lod[0]['codename'], \
-                             'lz_complexity']) + TABLE_EXT
+        filename = _table_filename((*_track(lod[0]), "lz_complexity"), lod)
         headers = ['Filename', 'LZ']
 
         rows = []
@@ -210,9 +225,8 @@ class Symbolix():
         @param step: time step ahead to compute the influence.
         @rtype: TableExport with a CSV filename and transition probability lines.
         """
-#        # assume that site, code and alphabet are the same for all the sequences
-        filename = '_'.join([lod[0]['sitename'], lod[0]['codename'], \
-                             f'transition{step}']) + TABLE_EXT
+        filename = _table_filename((*_track(lod[0]), "transition", f"lag_{step}_samples"),
+                                   lod, parameters=(int(step),))
         headers = ['Filename']
         seq = lod[0]['sequence']
         headers.extend([f"{symbol_label(sfrom)}_{symbol_label(sto)}" \
@@ -238,10 +252,10 @@ class Symbolix():
         @rtype: TableExport with a CSV filename and influence probability lines
         from first to second.
         """
-        # assume that site, code and alphabet are the same for all the sequences
-        filename = '_'.join([lod1[0]['sitename'], lod1[0]['codename'], \
-                             lod2[0]['sitename'], lod2[0]['codename'], \
-                             f"influence{step}"]) + TABLE_EXT
+        filename = _table_filename(
+            ("influence", *_track(lod1[0]), "to", *_track(lod2[0]), f"lag_{step}_samples"),
+            lod1, paired_records=lod2, parameters=(int(step), "wide"),
+        )
         headers = ['Filename']
         seq1 = lod1[0]['sequence']
         seq2 = lod2[0]['sequence']
@@ -279,8 +293,10 @@ class Symbolix():
                                names=[cod1, cod2])
             # retseq.alphabet = ['+'.join(coding.svals) for coding in retseq.alphabet]
 
-            stem = Path(dat1['filename']).name.rsplit('.', 1)[0]
-            filename = '_'.join((stem, cod1, cod2)) + SEQ_EXT
+            filename = analysis_filename(
+                (*_recording(dat1).filename_parts, *_track(dat1), "to", *_track(dat2), "join"),
+                (_track_key(dat1), _track_key(dat2)), extension=SEQ_EXT,
+            )
 
             sitename = '+'.join((dat1['sitename'], dat2['sitename']))
             codename = '+'.join((dat1['codename'], dat2['codename']))
@@ -312,9 +328,11 @@ class Symbolix():
             new_alphabet = S.Alphabet(alphabet)
             newseq = O.transform(seq, correspondance, new_alphabet=new_alphabet)
 
-            cod = '-'.join((dat['sitename'], name))
-            stem = Path(dat['filename']).name.rsplit('.', 1)[0]
-            filename = '_'.join((stem, cod)) + SEQ_EXT
+            filename = analysis_filename(
+                (*_recording(dat).filename_parts, *_track(dat), "to", name, "change_code"),
+                (_track_key(dat), name, tuple(map(int, correspondance)), new_alphabet.svals),
+                extension=SEQ_EXT,
+            )
 
 #            retfile = sequence_to_file(filename, dat.sitename, name, newseq)
 #            retlist.append(retfile)

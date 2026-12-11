@@ -10,7 +10,7 @@ import Pmw
 import pytest
 from scyseq.sequence import Alphabet, Sequence
 
-from scyseqtools.analyser.kappa import KappaTool, build_time_kappa_table
+from scyseqtools.analyser.kappa import KappaTool, build_time_kappa_table, kappa_filename
 from scyseqtools.analyser.timed_kappa import Timeline, parse_tolerance, time_agreement
 
 
@@ -126,6 +126,15 @@ def test_incompatible_alphabets():
         build_time_kappa_table(list(data), data, metadata, [("S", "C")], 0)
 
 
+def test_kappa_defaults_include_file_pairs_and_all_selected_tracks():
+    files = ["Session one/Rater one/codes.cdx", "Session one/Rater two/codes.cdx"]
+    tracks = [("Room", "Speech"), ("Room", "Gaze"), ("Room", "Action")]
+    name = kappa_filename(tracks, files=files, mode="sample_based")
+    assert name != kappa_filename(tracks, files=[files[0], "different.cdx"], mode="sample_based")
+    assert name != kappa_filename(tracks[:2] + [("Room", "Movement")], files=files, mode="sample_based")
+    assert name != kappa_filename(tracks, files=files, mode="index_based")
+
+
 @pytest.mark.skipif(sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
                     reason="Tk window tests require a display")
 def test_kappa_controls_and_export(tmp_path, monkeypatch, capsys):
@@ -148,7 +157,8 @@ def test_kappa_controls_and_export(tmp_path, monkeypatch, capsys):
         assert tab.tolerance_entry.instate(["disabled"])
         tab.tolerance.set("invalid")
         tab.launch()
-        assert (tmp_path / "S_C_kappa.csv").read_text().splitlines() == ["comparison;K S-C", "A-B;1"]
+        sample_path, = tmp_path.glob("S_C_kappa_sample_based_*.csv")
+        assert sample_path.read_text().splitlines() == ["comparison;K S-C", "A-B;1"]
         data["B"]["S"]["C"] = [0]
         tab.launch()
         assert "invalid timestamp metadata" in error.call_args.kwargs["message"]
@@ -161,7 +171,8 @@ def test_kappa_controls_and_export(tmp_path, monkeypatch, capsys):
         for tolerance in ("0", "100"):
             tab.tolerance.set(tolerance)
             tab.launch()
-            with (tmp_path / f"S_C_kappa_time_aligned_{tolerance}ms.csv").open() as file:
+            path, = tmp_path.glob(f"S_C_kappa_time_aligned_{tolerance}ms_*.csv")
+            with path.open() as file:
                 headers, row = csv.reader(file, delimiter=";")
             assert list(tab.results["columns"]) == headers
             item, = tab.results.get_children()

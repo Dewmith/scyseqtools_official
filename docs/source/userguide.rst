@@ -296,6 +296,11 @@ graph. Join and Change Code reports list the saved CDX files. Use **Export
 again** to save the same result to another destination, and **Open output
 folder** to see the saved files. You can retry a failed export.
 
+Default filenames distinguish different recording selections and analysis
+settings. For example, Influence Probability includes Source and Target in
+order and the lag in samples. A short identifier keeps defaults distinct when
+labels or source filenames look alike.
+
 Closing the app or replacing a pending Kappa or Statistics run offers to
 export, discard, or cancel.
 

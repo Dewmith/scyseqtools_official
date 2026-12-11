@@ -2,7 +2,6 @@
 
 from inspect import signature
 from pathlib import Path
-import re
 from tkinter import TclError, messagebox
 
 import ttkbootstrap as ttk
@@ -14,7 +13,9 @@ from matplotlib.ticker import MaxNLocator
 from scyseq import Sequence
 from scyseq.information import mutual_information
 from scyseqtools.analyser.graph_viewer import GraphReport, GraphViewer, choose_graph_file
+from scyseqtools.analyser.output_files import analysis_filename
 from scyseqtools.analyser.pairing import Track, validate_pair
+from scyseqtools.analyser.recordings import recording_identity
 from scyseqtools.analyser.resultpanel import ExportFooter
 
 
@@ -116,15 +117,15 @@ def comparison_figure(graph_type, seq1, seq2, first, second, metadata):
     return figure
 
 
-def _graph_svg_filename(graph_type, tracks):
+def _graph_svg_filename(graph_type, tracks, *, metadata=None, source_dir=None):
     _, prefix = GRAPH_TYPES[graph_type]
-    # Reserve space for each track, including both recording names in a paired graph.
-    part_length = 48 if len(tracks) == 1 else 24
-    parts = (part for track in tracks for part in (Path(track.filename).stem,
-                                                   track.site, track.code))
-    safe_parts = [re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", part)[:part_length].rstrip(" .")
-                  for part in parts]
-    return prefix + "_" + "_".join(safe_parts) + ".svg"
+    metadata = metadata or {}
+    parts, inputs = [prefix], []
+    for track in tracks:
+        identity = recording_identity(track.filename, metadata.get(track.filename), source_dir=source_dir)
+        parts.extend((Path(track.filename).stem, track.site, track.code))
+        inputs.append((identity.key, track.site, track.code))
+    return analysis_filename(parts, inputs, extension=".svg")
 
 
 def sequence_svg_filename(filename, site, code):
@@ -187,6 +188,7 @@ class VisualizationsTool:
         self.parent = parent
         self.data = {}
         self.metadata = {}
+        self.source_dir = None
         self.viewer = None
         self.viewed_files = set()
         self.tab = parent.notebook.add("Visualizations")
@@ -217,6 +219,7 @@ class VisualizationsTool:
     def update_state(self, state):
         self.data = state["data"]
         self.metadata = state.get("metadata", {})
+        self.source_dir = state.get("source_dir")
         self.first.update_state(state)
         self.second.update_state(state)
         if self.viewer is not None and not self.viewed_files.issubset(self.data):
@@ -277,7 +280,8 @@ class VisualizationsTool:
         self.viewer = viewer
         viewer.pack(fill="both", expand=True)
         self.viewed_files = {track.filename for track in tracks}
-        report = GraphReport(figure, title, description, _graph_svg_filename(graph_type, tracks))
+        filename = _graph_svg_filename(graph_type, tracks, metadata=self.metadata, source_dir=self.source_dir)
+        report = GraphReport(figure, title, description, filename)
         self.footer.set_result(report, self.parent._loaded_directory)
         if dialog_parent is not None:
             self.graph_type.set(graph_type)

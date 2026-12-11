@@ -1,10 +1,6 @@
 """
 Module used to serve the symbolic routines in the context of behavioral studies
 """
-import csv
-import io
-# import json
-import sys
 import typing
 import itertools
 
@@ -18,13 +14,13 @@ from scyseq import stochastic as T
 from scyseq import operations as O
 
 from scyseqtools.analyser.charts import FrequencyBars
-from scyseqtools.analyser.reports import AnalysisResult, Detail
 from scyseqtools.analyser.exports import SequenceExport, SequenceExports, TableExport
+from scyseqtools.analyser.exports import to_csv_lines as to_table
 from scyseqtools.analyser.output_files import analysis_filename
 from scyseqtools.analyser.recordings import recording_identity
+from scyseqtools.analyser.reports import AnalysisResult, Detail
 
 SEQ_EXT = '.cdx'
-SEP = ';'
 
 # class PORTABLE_STRING(object):
 #    pass
@@ -99,16 +95,6 @@ Data = list[dict[str, typing.Any]]
 #    retfile = strio.getvalue()
 #    return retfile
 
-def to_table(headers, rows):
-    """
-    Convert headers and rows to a list of lines ready to write to a file
-    """
-    buffer = io.StringIO(newline='')
-    writer = csv.writer(buffer, delimiter=SEP, lineterminator='\n')
-    writer.writerow(headers)
-    writer.writerows(rows)
-    return buffer.getvalue().splitlines(keepends=True)
-
 def symbol_label(symbol):
     """
     Return the string label used by supported scyseq Symbol versions.
@@ -140,23 +126,35 @@ def _table_filename(parts, records, *, paired_records=None, parameters=()):
     return analysis_filename(parts, (sorted(inputs), parameters))
 
 
+def sequence_statistics(sequence):
+    labels = tuple(sequence.alphabet.svals)
+    count = len(sequence)
+    values = tuple(sequence.frequency()) if count else (float("nan"),) * len(labels)
+    return labels, count, values
+
+
+def frequency_detail(filename, site, code, count, labels, values):
+    stream = f"{site} / {code}"
+    return Detail(stream, f"{filename} · {stream}",
+                  f"N = {count} observations. Bars show the percentage in each label.",
+                  FrequencyBars(labels, values))
+
+
 def statistics_result(records):
     if not records:
         raise ValueError("Load at least one file to compute statistics.")
-    site, code = records[0]["sitename"], records[0]["codename"]
+    site, code = _track(records[0])
     labels = tuple(records[0]["sequence"].alphabet.svals)
     rows, details = [], []
     for record in records:
         name, seq = record["filename"], record["sequence"]
-        if tuple(seq.alphabet.svals) != labels:
+        actual, count, values = sequence_statistics(seq)
+        if actual != labels:
             raise ValueError(f"{name}, {site}/{code}: label names and order must match across files.")
-        values = tuple(seq.frequency()) if len(seq) else (float("nan"),) * len(labels)
-        rows.append([name, len(seq), *values])
-        details.append([Detail(f"{site} / {code}", f"{name} · {site} / {code}",
-                               f"N = {len(seq)} observations. Bars show the percentage in each label.",
-                               FrequencyBars(labels, values))])
-    return AnalysisResult("Statistics", f"{site}_{code}_statistics.csv",
-                          ["Filename", "N", *labels], rows, details)
+        rows.append([name, count, *values])
+        details.append([frequency_detail(name, site, code, count, labels, values)])
+    filename = _table_filename((site, code, "statistics"), records)
+    return AnalysisResult("Statistics", filename, ["Filename", "N", *labels], rows, details)
 
 
 class Symbolix():

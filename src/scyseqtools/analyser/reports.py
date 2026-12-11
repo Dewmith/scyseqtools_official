@@ -1,13 +1,12 @@
 """A completed analysis and its portable CSV and HTML representations."""
 
-import csv
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from html import escape
 from importlib.metadata import PackageNotFoundError, version
-import io
 
+from scyseqtools.analyser.exports import TableExport, to_csv_lines
 from scyseqtools.analyser.output_files import SaveDestination, output_path, write_lines, write_outputs
 
 
@@ -69,13 +68,12 @@ class AnalysisResult:
     details: list  # One group per table row, one detail per selectable stream.
     generated: str = field(default_factory=lambda: datetime.now().astimezone().isoformat(timespec="seconds"))
     versions: str = field(default_factory=lambda: f"ScySeqTools {_version('scyseqtools')} · ScySeq {_version('scyseq')}")
+    csv_data: tuple[list, list] | None = field(default=None, kw_only=True)
+    additional_tables: tuple[TableExport, ...] = field(default=(), kw_only=True)
 
     def csv_lines(self):
-        buffer = io.StringIO(newline="")
-        writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
-        writer.writerow(self.headers)
-        writer.writerows(self.rows)
-        return buffer.getvalue().splitlines(keepends=True)
+        headers, rows = self.csv_data if self.csv_data is not None else (self.headers, self.rows)
+        return to_csv_lines(headers, rows)
 
     def html(self):
         yield from report_start(self.title)
@@ -92,14 +90,21 @@ class AnalysisResult:
         return csv_path, csv_path.with_suffix(".html")
 
     def output_groups(self, folder):
-        return (self.paths(folder),)
+        individual = [(output_path(folder, table.filename),) for table in self.additional_tables]
+        return (*individual, self.paths(folder))
 
     def write(self, folder, *, destinations=None):
-        """Stage both documents before publishing either. Each replacement is atomic."""
+        """Stage the entire export before publishing any file."""
         if destinations is None:
-            destinations = tuple(SaveDestination(path, replace=True) for path in self.paths(folder))
-        csv_destination, html_destination = destinations
-        write_outputs([
+            destinations = [SaveDestination(path, replace=True)
+                            for group in self.output_groups(folder) for path in group]
+        *individual, csv_destination, html_destination = destinations
+        outputs = [
+            (destination, partial(write_lines, lines=table.lines, newline=""))
+            for destination, table in zip(individual, self.additional_tables, strict=True)
+        ]
+        outputs.extend([
             (csv_destination, partial(write_lines, lines=self.csv_lines(), newline="")),
             (html_destination, partial(write_lines, lines=self.html(), newline="")),
         ])
+        write_outputs(outputs)

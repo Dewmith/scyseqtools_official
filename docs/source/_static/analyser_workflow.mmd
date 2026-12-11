@@ -11,7 +11,7 @@ flowchart TD
     tabs --> method{"Choose analysis workflow"}
 
     method --> kappa["Kappa: select site/code pairs and compute coder agreement"]
-    method --> statistics["Statistics: select one sequence and summarize length/frequencies"]
+    method --> statistics["Statistics: select one or more site/code tracks"]
     method --> mi["Mutual information: select two sequences"]
     method --> complexity["Complexity: select one sequence"]
     method --> transition["Transition probability: select sequence and step"]
@@ -20,10 +20,11 @@ flowchart TD
     method --> change["Change code: select sequence, new name, correspondence, and alphabet"]
 
     kappa --> preview["Review comparison heatmap or recording tracks and exact values"]
-    statistics --> bars["Review label-frequency bars and exact values by file"]
+    statistics --> bars["Review counts and label-frequency bars by recording and track"]
     preview --> export{"Choose output folder?"}
     bars --> export
-    export -->|Yes| report["Save CSV and printable offline HTML report"]
+    export -->|Kappa, folder chosen| report["Save CSV and printable offline HTML report"]
+    export -->|Statistics, folder chosen| batch["Save individual CSVs, one combined CSV, and an HTML report"]
     export -->|Cancel| pending["Keep result in tab and export later"]
     pending --> export
     method --> sync["Synchronization: select a site and code for Source and Target"]
@@ -36,7 +37,7 @@ flowchart TD
     change --> launch
 
     launch --> output_type{"Output type"}
-    output_type -->|Table methods| save_csv["Choose output folder and save .csv results"]
+    output_type -->|Table methods| save_csv["Choose output folder and save CSV and HTML results"]
     output_type -->|Recoding methods| save_cdx["Choose output folder and save recoded .cdx files"]
     save_csv --> review["Review results outside ScySeqTools"]
     save_cdx --> reuse["Use recoded files in later analyser workflows"]

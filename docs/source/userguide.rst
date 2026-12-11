@@ -69,23 +69,33 @@ Define a Code
 
 On the encoder home screen, click **Define a new code**.
 
-Fill in the requested fields:
+Enter the project *Name* and *Description*. For a managed project, select
+the *Participant* and *Session* at the top of the form. These fields are
+shared when you switch coding tabs. Each tab keeps its own draft.
 
-1. In the *Project* section, enter the project *Name* and *Description*.
-2. In the *Specifications* section, enable **Regular sampling** only if the
-   code should use fixed time intervals. Enter the *Interval* in seconds.
-   Leave it disabled for continuous coding.
-3. In *Coding definitions*, enter each *Code name* and its *List of items*,
+**Discontinuous coding** opens by default.
+
+1. In *Specifications*, enter the *Sampling interval* in seconds.
+2. In *Coding definitions*, enter each *Code name* and its *List of items*,
    then click **Record**. For example, a ``movement`` code might use items
    such as ``small`` and ``large``.
-4. In *Recording sites*, enter each *Recording site*, select the relevant
+3. In *Recording sites*, enter each *Recording site*, select the relevant
    *Available codes*, then click **Record**.
-5. For a project codebook, select the participant and session at the top of the
-   form. Click **Save code** to open **Save As** in the corresponding codebook
-   folder. You can choose another folder and edit the suggested filename.
+4. Click **Save code** to open **Save As**. You can choose another folder
+   and edit the suggested filename.
 
-The encoder saves the ``.jod`` code file and its matching ``.html`` report together,
-then returns to the home screen.
+The Encoder saves the ``.jod`` code file and its matching ``.html`` report.
+It returns to the home screen unless a continuous draft is still open.
+
+On the **Continuous coding** tab, enter a code name and use **Add item** for
+each behavior. Choose **State** for an interval with a start and end, or
+**Point event** for a single timestamp. Click **Record code** to add the
+definition to the draft. In *Subjects*, name the person or role, check the
+codes to use, then click **Add subject**. Use **Edit** beside a summary
+table to change a definition or its assignments.
+
+**Save code** validates the continuous draft. Continuous codebook files are
+unavailable during this phase, and the draft stays open in the Encoder.
 
 New Session
 ^^^^^^^^^^^
@@ -248,10 +258,11 @@ Use these tabs according to the output you need:
   the wide CSV table. Select a comparison row to see its label-by-label heatmap.
   When several streams were compared, choose the site and code above the
   chart. Each cell counts samples, with the two filenames identifying the axes.
-* **Statistics** summarizes sequence length and label frequencies. Choose a
-  site and code, then click **Compute statistics**. Select a file in the
-  results table to see its sample count and percentage bars. A frequency of
-  0.75 in the table corresponds to 75% of observations in the chart.
+* **Statistics** summarizes sequence length and label frequencies. Load the
+  recordings you want to analyse, click one or more *Site → Code* rows, then
+  click **Compute statistics**. Select a result row to see the observation
+  count and percentage bars for that recording and track. A frequency of
+  0.75 corresponds to 75% of observations in the chart.
 * **Synchronization** computes synchronization likelihood, mutual information,
   and signed direction. In **Source** and **Target**, choose a site and then
   a code. The sites must differ and the codes can differ as well. The Analyser
@@ -281,6 +292,15 @@ Use these tabs according to the output you need:
 Table-style analyses save ``.csv`` files. Recoding analyses such as **Join**
 and **Change Code** save ``.cdx`` files that can be reused in later analyser
 workflows.
+
+Statistics saves one CSV per recording and track, plus a combined CSV for the
+current selection. Individual filenames include the participant, session,
+rater, take number, site, and code when available. Legacy recordings use their
+relative source path for identification. The combined CSV has one row per
+source file, site, code, and state. Each row gives the source path, available
+recording IDs, observation count, and frequency. Running the same selection
+again proposes the same names, so the save dialog lets you replace or rename
+existing files.
 
 Reviewing and exporting results
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

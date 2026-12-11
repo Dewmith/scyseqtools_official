@@ -12,22 +12,28 @@ from scyseqtools.encoder.project import (
 
 
 class ProjectSelectors(ttk.LabelFrame):
-    def __init__(self, parent, project, selection, *, raters=True, on_change=None):
+    def __init__(self, parent, project, selection, *, raters=True, on_change=None, inline=False):
         super().__init__(parent, text="Project session", style="Section.TLabelframe", padding=8)
         self.project = project
         self.on_change = on_change
         self.boxes = {}
         labels = ("Participant", "Session", "Rater") if raters else ("Participant", "Session")
         for column, label in enumerate(labels):
-            ttk.Label(self, text=label).grid(row=0, column=column, sticky="w", padx=4)
-            box = ttk.Combobox(self, state="readonly", width=26 if label == "Rater" else 16)
-            box.grid(row=1, column=column, sticky="ew", padx=4)
+            label_column = column * 2 if inline else column
+            box_row, box_column = (0, label_column + 1) if inline else (1, column)
+            ttk.Label(self, text=label).grid(row=0, column=label_column, sticky="w", padx=4)
+            box = ttk.Combobox(self, state="readonly" if project else "disabled",
+                               width=26 if label == "Rater" else 16)
+            box.grid(row=box_row, column=box_column, sticky="ew", padx=4)
             box.bind("<<ComboboxSelected>>", self._changed)
             self.boxes[label] = box
-            self.columnconfigure(column, weight=1)
-        self.set(selection)
+            self.columnconfigure(box_column, weight=1)
+        if project:
+            self.set(selection)
 
     def get(self):
+        if self.project is None:
+            return Selection()
         participants = {key: item["folder"] for key, item in self.project.participants.items()}
         participant = folder_id(participants, self.boxes["Participant"].get())
         session = folder_id(self.project.sessions(participant), self.boxes["Session"].get())

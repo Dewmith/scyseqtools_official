@@ -58,26 +58,40 @@ def test_saving_code_returns_to_home(launch, tmp_path, monkeypatch):
     app.update()
     assert not app.home.winfo_ismapped()
     form = app.newcode
+    fixed = form.discontinuous
     form.project_name.set("Observation")
     form.description_text.insert("1.0", "Example")
-    form.tmpcode.set("movement")
-    form.tmpitems.set("still,moving")
-    form.record_code()
-    form.tmpsite.set("Participant")
-    form.codelist.selection_set(0)
-    form.record_site()
+    fixed.period.set("2")
+    fixed.tmpcode.set("movement")
+    fixed.tmpitems.set("still, moving")
+    fixed.code_button.invoke()
+    fixed.tmpsite.set("Participant")
+    fixed.codelist.selection_set(0)
+    fixed.site_button.invoke()
     code_file = tmp_path / "observation.jod"
     monkeypatch.setattr(encoder.filedialog, "asksaveasfilename", lambda **kw: str(code_file))
+    monkeypatch.setattr(encoder.tkinter.messagebox, "showerror",
+                        lambda _title, message, **_kwargs: pytest.fail(message))
     confirm = Mock(return_value=False)
     monkeypatch.setattr(encoder.tkinter.messagebox, "askokcancel", confirm)
-    form.record_all()
+    form.save_button.invoke()
     app.update()
 
     assert code_file.is_file()
+    codebook = json.loads(code_file.read_text(encoding="utf-8"))
+    assert codebook["period"] == 2
+    assert codebook["codes"] == {"movement": ["still", "moving"]}
+    assert codebook["sites"] == {"Participant": ["movement"]}
     assert not form.winfo_exists()
     assert app.home.winfo_viewable()
     assert app.focus_lastfor() == app.home.open_project
     confirm.assert_not_called()
+
+    app.start_session()
+    assert app.make_coding_frame(code_file)
+    assert app.framework.player_mode.get() == "regular"
+    assert float(app.framework.period_display.get()) == 2
+    assert app.framework.encoding == {"Participant": {"movement": ["still", "moving"]}}
 
 
 def back_button(window):
@@ -112,11 +126,11 @@ def test_back_with_unsaved_code(launch, monkeypatch):
     app = launch()
     app.new_code()
     app.update()
-    app.newcode.tmpitems.set("draft")
+    app.newcode.discontinuous.tmpitems.set("draft")
     confirm = Mock(side_effect=[False, True])
     monkeypatch.setattr(encoder.tkinter.messagebox, "askokcancel", confirm)
     back_button(app).invoke()
-    assert app.newcode.tmpitems.get() == "draft"
+    assert app.newcode.discontinuous.tmpitems.get() == "draft"
     back_button(app).invoke()
     app.update()
     assert confirm.call_count == 2

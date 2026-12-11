@@ -31,6 +31,7 @@ from scyseqtools.encoder.sessionpanel import SessionPanel
 from scyseqtools.encoder.applicationmenu import EncoderHome
 from scyseqtools.encoder.codingframe import FrameworkFrame
 from scyseqtools.encoder.codehistory import CodeHistoryPanel
+from scyseqtools.encoder.codebookwidgets import WHEEL_EVENTS, reveal_editor_focus, scroll_editor
 from scyseqtools.encoder.config import (
     get_cwd_file_path,
     get_encoder_layout,
@@ -57,6 +58,9 @@ class Application(ApplicationWindow):
         # Menu
         self.menu = ApplicationMenu(master=self)
         self['menu'] = self.menu
+        self.bind("<FocusIn>", reveal_editor_focus, add="+")
+        for event in WHEEL_EVENTS:
+            self.bind(event, scroll_editor, add="+")
         self._reset_workflow()
         config = load_encoder_config(required_sections=("application",))
         self._cwd_file = get_cwd_file_path(config)
@@ -269,8 +273,9 @@ class Application(ApplicationWindow):
         """
         self._enter_workflow()
         self.newcode = NewCode(parent=self)
-        self.columnconfigure(1, weight=1)
-        self.newcode.grid(row=1, column=1, sticky=U.sticky_all)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        self.newcode.grid(row=1, column=0, sticky=U.sticky_all)
         self._editor_focus_job = self.after_idle(self.newcode.focus_first_field)
 
     def finish_new_code(self):
